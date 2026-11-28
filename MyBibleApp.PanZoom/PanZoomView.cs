@@ -195,6 +195,10 @@ public class PanZoomView : ContentControl
     // back to a recognizer with no way to pick it back up.
     private readonly HashSet<IPointer> _capturedForPinch = new();
 
+    private const double LeftoverPanSlopDip = 24;
+    private Point? _leftoverAnchor;
+    private bool _leftoverPanning;
+
     protected override void OnApplyTemplate(TemplateAppliedEventArgs e)
     {
         base.OnApplyTemplate(e);
@@ -290,6 +294,17 @@ public class PanZoomView : ContentControl
         // recognizer can't take it back mid-touch (see _capturedForPinch), so pan it ourselves.
         if (_activeTouches.Count == 1 && _capturedForPinch.Contains(e.Pointer))
         {
+            // Slop: the finger that stays down after its partner lifts is usually just resting
+            // (jitter, re-reported contact). Only treat it as a deliberate pan once it has
+            // travelled LeftoverPanSlopDip from where the pinch ended, then pan from there.
+            _leftoverAnchor ??= previous;
+            if (!_leftoverPanning)
+            {
+                if (Distance(current, _leftoverAnchor.Value) < LeftoverPanSlopDip) return;
+                _leftoverPanning = true;
+                return; // start panning from this point; don't apply the slop distance as a jump
+            }
+
             var maxX = Math.Max(0, _scrollViewer.Extent.Width - _scrollViewer.Viewport.Width);
             var maxY = Math.Max(0, _scrollViewer.Extent.Height - _scrollViewer.Viewport.Height);
             _scrollViewer.Offset = new Vector(
@@ -306,6 +321,8 @@ public class PanZoomView : ContentControl
     {
         _activeTouches.Remove(pointer);
         _capturedForPinch.Remove(pointer);
+        _leftoverAnchor = null;
+        _leftoverPanning = false;
         // Below 2 contacts there's no pinch baseline to continue from — force a fresh
         // distance reading if/when a second finger rejoins, rather than reusing a stale one.
         if (_activeTouches.Count < 2) _touchPinchStartDistance = 0;

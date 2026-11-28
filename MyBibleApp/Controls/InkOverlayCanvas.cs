@@ -602,6 +602,10 @@ public class InkOverlayCanvas : Control
         base.OnPointerMoved(e);
         if (!IsAcceptedPointerType(e.Pointer.Type)) return;
 
+        // Pen hover (in range, tip not down) counts as activity too: the palm usually lands
+        // while the pen is hovering, before any ink exists to anchor palm rejection.
+        TrackPenActivity(e.GetPosition(this));
+
         if (IsEraserMode)
         {
             EraseAt(ToContent(e.GetPosition(this)));

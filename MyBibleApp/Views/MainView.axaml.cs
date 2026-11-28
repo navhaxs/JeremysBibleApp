@@ -189,7 +189,9 @@ public partial class MainView : UserControl
     // resting on the glass rather than a deliberate scroll — reject it without disturbing any
     // other concurrent touch (e.g. a genuine single-finger scroll from the other hand).
     private const double PalmRejectionRadiusDip = 220;
-    private static readonly TimeSpan PalmRejectionGraceWindow = TimeSpan.FromMilliseconds(300);
+    // Pen hover (in range, not touching) also refreshes the activity time, so this only needs to
+    // cover the gap after the pen leaves range — the resting hand lingers briefly.
+    private static readonly TimeSpan PalmRejectionGraceWindow = TimeSpan.FromMilliseconds(1000);
 
     // Palm rejection, part 2: a palm that lands *before* the pen has ever touched down has no
     // pen position to compare against, so IsLikelyPalmContact can't catch it. Its contact point
@@ -224,7 +226,38 @@ public partial class MainView : UserControl
     // Released events are ignored so it can never hijack _lastTouchPosition from a genuine
     // concurrent scrolling finger. Cleared when that same contact releases.
     private int? _rejectedPalmPointerId;
+    // The one touch contact that owns the current pan. Other concurrent contacts (palm, resting
+    // fingers) are ignored so their Move events can't overwrite _lastTouchPosition and make the
+    // viewport jump by the distance between contacts.
+    private int? _panPointerId;
+    // Touch contacts currently down (added on press, removed on release) — lets a second
+    // contact tell "owner is still on the glass" from "owner already lifted".
+    private readonly HashSet<int> _downTouchIds = [];
+    // A contact rejected as a palm is promoted to a real scroll if it quickly travels far: a
+    // resting hand creeps slowly, a deliberate flick doesn't. Lets a finger scroll fast even
+    // when it starts within the palm radius of a hovering/drawing pen.
+    private Point _rejectedPalmStartPos;
+    private long _rejectedPalmStartTicks;
+    private const double PalmPromoteMinDistanceDip = 60;
+    private const double PalmPromoteMinSpeedDipPerSec = 400;
+    private const long PalmPromoteWindowMs = 300;
+    private long _lastPanEventTicks;
+    // A second contact may only take over the pan if the owner has been silent this long
+    // (guards against a missed Released leaving the pan wedged). Long on purpose: a finger held
+    // still sends no moves, and a second contact must not steal the pan from it.
+    private static readonly TimeSpan PanOwnerStaleAfter = TimeSpan.FromMilliseconds(3000);
+    // Teleport guard: a single move event that jumps more than this far AND implies a speed far
+    // above any real finger flick (InertiaMaxLaunchPxPerSec is 6000) is a contact-centroid jump
+    // (palm landing/lifting), not a gesture. Normal fast flicks are ~80px/event at 60-120Hz and
+    // never come close, so intentional quick scrolling is unaffected.
+    private const double PanTeleportMinDeltaDip = 300;
+    private const double PanTeleportMinSpeedPxPerSec = 10000;
     private DateTime? _touchSettleUntilUtc;
+    private Point _touchSettleOrigin;
+    // During the settle window a contact that has travelled this far from its press point is a
+    // deliberate swipe, not a palm settling — end the window early. Without this a whole quick
+    // flick (~90ms) fits inside the 100ms window and is swallowed with no scroll at all.
+    private const double AnnotationTouchSettleBreakoutDip = 48;
     private Point _panStartPosition;
     private enum PanAxis { Undecided, Vertical, Horizontal }
     private PanAxis _touchPanAxis;
@@ -3460,9 +3493,13 @@ public partial class MainView : UserControl
         if (e.Pointer.Type != PointerType.Touch) return;
         if (_inkAreaGrid == null) return;
 
+        _downTouchIds.Add(e.Pointer.Id);
+
         if (IsLikelyPalmContact(e))
         {
             _rejectedPalmPointerId = e.Pointer.Id;
+            _rejectedPalmStartPos = e.GetPosition(_inkAreaGrid);
+            _rejectedPalmStartTicks = Environment.TickCount64;
             MarginLog($"REJECT palm: pointerId={e.Pointer.Id}");
             return;
         }
@@ -3502,6 +3539,15 @@ public partial class MainView : UserControl
             }
         }
 
+        // A second contact while another finger is actively panning is never a new pan.
+        if (_isTouchPanning && _panPointerId.HasValue && _panPointerId != e.Pointer.Id &&
+            _downTouchIds.Contains(_panPointerId.Value) &&
+            Environment.TickCount64 - _lastPanEventTicks < (long)PanOwnerStaleAfter.TotalMilliseconds)
+        {
+            MarginLog($"IGNORE extra contact pointerId={e.Pointer.Id} (pan owner={_panPointerId})");
+            return;
+        }
+
         var pos = e.GetPosition(_inkAreaGrid);
         var h = _inkAreaGrid.Bounds.Height;
 
@@ -3528,12 +3574,15 @@ public partial class MainView : UserControl
         _touchVelocitySamples.Add((pos.Y, DateTime.UtcNow.Ticks));
 
         _isTouchPanning = true;
+        _panPointerId = e.Pointer.Id;
+        _lastPanEventTicks = Environment.TickCount64;
         _touchPanAxis = PanAxis.Undecided;
         _lastTouchPosition = GetStablePanPosition(e);
         _panStartPosition = _lastTouchPosition;
         _touchSettleUntilUtc = _annotationToggle?.IsChecked == true
             ? DateTime.UtcNow + AnnotationTouchSettleWindow
             : null;
+        _touchSettleOrigin = _lastTouchPosition;
 
         // Capture immediately only in the margin (no tapable content there).
         // Text body: defer capture to OnMarginTouchMoved once movement is confirmed,
@@ -3560,11 +3609,43 @@ public partial class MainView : UserControl
     private Point GetStablePanPosition(PointerEventArgs e) =>
         _contentHScrollContainer != null ? e.GetPosition(_contentHScrollContainer) : e.GetPosition(_inkAreaGrid);
 
+    // Promote a palm-rejected contact to a real pan if it moves like a deliberate flick.
+    private bool TryPromoteRejectedContact(PointerEventArgs e)
+    {
+        if (e.Pointer.Type != PointerType.Touch || _inkAreaGrid == null) return false;
+        var elapsedMs = Environment.TickCount64 - _rejectedPalmStartTicks;
+        if (elapsedMs > PalmPromoteWindowMs) return false;
+        var pos = e.GetPosition(_inkAreaGrid);
+        var dx = pos.X - _rejectedPalmStartPos.X;
+        var dy = pos.Y - _rejectedPalmStartPos.Y;
+        var dist = Math.Sqrt(dx * dx + dy * dy);
+        if (dist < PalmPromoteMinDistanceDip) return false;
+        if (dist / (Math.Max(1, elapsedMs) / 1000.0) < PalmPromoteMinSpeedDipPerSec) return false;
+        if (_isTouchPanning && _panPointerId.HasValue && _panPointerId != e.Pointer.Id &&
+            _downTouchIds.Contains(_panPointerId.Value)) return false;
+
+        MarginLog($"PROMOTE rejected contact pointerId={e.Pointer.Id} dist={dist:F0} in {elapsedMs}ms");
+        _rejectedPalmPointerId = null;
+        StopInertia();
+        var p = GetStablePanPosition(e);
+        _isTouchPanning = true;
+        _panPointerId = e.Pointer.Id;
+        _lastPanEventTicks = Environment.TickCount64;
+        _touchPanAxis = PanAxis.Undecided;
+        _lastTouchPosition = p;
+        _panStartPosition = p;
+        _touchSettleUntilUtc = null;
+        _touchVelocitySamples.Clear();
+        _touchVelocitySamples.Add((pos.Y, DateTime.UtcNow.Ticks));
+        e.Pointer.Capture(_inkAreaGrid);
+        return true;
+    }
+
     private void OnMarginTouchMoved(object? sender, PointerEventArgs e)
     {
         // Ignore a contact rejected as a palm at press time — never let it feed
         // _lastTouchPosition, even if a genuine scroll finger is panning concurrently.
-        if (_rejectedPalmPointerId == e.Pointer.Id) return;
+        if (_rejectedPalmPointerId == e.Pointer.Id && !TryPromoteRejectedContact(e)) return;
 
         if (_isTouchPanningScrollbar)
         {
@@ -3600,13 +3681,21 @@ public partial class MainView : UserControl
         }
         _loggedFirstMove = false;
         if (e.Pointer.Type != PointerType.Touch) return;
+        if (_panPointerId.HasValue && _panPointerId != e.Pointer.Id) return;
         if (_paragraphScrollViewer == null) { MarginLog("Moved: sv null"); return; }
 
         var currentPos = GetStablePanPosition(e);
+        var nowTicks = Environment.TickCount64;
+        var eventDtMs = Math.Max(1, nowTicks - _lastPanEventTicks);
+        _lastPanEventTicks = nowTicks;
 
         if (_touchSettleUntilUtc.HasValue)
         {
-            if (DateTime.UtcNow < _touchSettleUntilUtc.Value)
+            var settleDx = currentPos.X - _touchSettleOrigin.X;
+            var settleDy = currentPos.Y - _touchSettleOrigin.Y;
+            var breakout = settleDx * settleDx + settleDy * settleDy >=
+                           AnnotationTouchSettleBreakoutDip * AnnotationTouchSettleBreakoutDip;
+            if (!breakout && DateTime.UtcNow < _touchSettleUntilUtc.Value)
             {
                 // Still settling — absorb the movement without scrolling and re-baseline both
                 // the delta reference and the axis-lock's displacement origin to this position,
@@ -3622,6 +3711,19 @@ public partial class MainView : UserControl
 
         var deltaX = _lastTouchPosition.X - currentPos.X;
         var deltaY = _lastTouchPosition.Y - currentPos.Y;
+
+        // Teleport guard — see PanTeleportMinDeltaDip. Drop the event, re-baseline, and discard
+        // velocity history so the glitch can neither scroll nor launch a fling.
+        var jump = Math.Max(Math.Abs(deltaX), Math.Abs(deltaY));
+        if (jump > PanTeleportMinDeltaDip && jump / (eventDtMs / 1000.0) > PanTeleportMinSpeedPxPerSec)
+        {
+            MarginLog($"REJECT teleport jump={jump:F0}px dt={eventDtMs}ms");
+            _lastTouchPosition = currentPos;
+            _panStartPosition = currentPos;
+            _touchVelocitySamples.Clear();
+            e.Handled = true;
+            return;
+        }
 
         if (_touchPanAxis == PanAxis.Undecided)
         {
@@ -3670,6 +3772,8 @@ public partial class MainView : UserControl
 
     private void OnMarginTouchReleased(object? sender, PointerReleasedEventArgs e)
     {
+        _downTouchIds.Remove(e.Pointer.Id);
+
         if (_rejectedPalmPointerId == e.Pointer.Id)
         {
             _rejectedPalmPointerId = null;
@@ -3694,8 +3798,11 @@ public partial class MainView : UserControl
         }
 
         if (!_isTouchPanning || e.Pointer.Type != PointerType.Touch) return;
+        // A non-owner contact lifting (resting finger/palm) must not end the owner's pan or fling.
+        if (_panPointerId.HasValue && _panPointerId != e.Pointer.Id) return;
 
         _isTouchPanning = false;
+        _panPointerId = null;
         _touchSettleUntilUtc = null;
         e.Pointer.Capture(null);
         // Only consume if we actually scrolled; a tap with no movement must reach the list item.
