@@ -446,61 +446,136 @@
                             TextAlignment="Left"
                             VerticalAlignment="Center" />
                         <Button.Flyout>
-                            <Flyout Placement="BottomEdgeAlignedLeft">
-                                <Border
-                                    MaxHeight="520"
-                                    MaxWidth="500"
-                                    Padding="10">
-                                    <StackPanel Spacing="10">
-                                        <Grid ColumnDefinitions="200,90,90" ColumnSpacing="8">
-                                            <StackPanel Grid.Column="0" Spacing="6">
-                                                <TextBlock FontWeight="SemiBold" Text="Books" />
-                                                <ListBox
-                                                    Height="280"
-                                                    ItemsSource="{Binding LookupBooks}"
-                                                    Name="LookupBooksList"
-                                                    ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                                    ScrollViewer.VerticalScrollBarVisibility="Auto"
-                                                    SelectedItem="{Binding SelectedLookupBook, Mode=TwoWay}">
-                                                    <ListBox.ItemTemplate>
-                                                        <DataTemplate x:DataType="model:ScriptureLookupBook">
-                                                            <TextBlock Text="{Binding Name}" />
-                                                        </DataTemplate>
-                                                    </ListBox.ItemTemplate>
-                                                </ListBox>
-                                            </StackPanel>
+                            <Flyout Opened="OnLookupFlyoutOpened" Placement="BottomEdgeAlignedLeft">
+                            <Border
+                                MaxHeight="660"
+                                MaxWidth="1000"
+                                MinWidth="700"
+                                Padding="24,20,24,20">
+                                <Border.Styles>
+                                    <!-- Metro-style flat tiles: big type, square corners, accent fill when selected. -->
+                                    <Style Selector="ListBox.metro-tiles ListBoxItem">
+                                        <Setter Property="Width" Value="60" />
+                                        <Setter Property="Height" Value="60" />
+                                        <Setter Property="Margin" Value="3" />
+                                        <Setter Property="Padding" Value="0" />
+                                        <Setter Property="FontSize" Value="24" />
+                                        <Setter Property="FontWeight" Value="Light" />
+                                        <Setter Property="HorizontalContentAlignment" Value="Center" />
+                                        <Setter Property="VerticalContentAlignment" Value="Center" />
+                                    </Style>
+                                    <Style Selector="ListBox.metro-list ListBoxItem">
+                                        <Setter Property="MinHeight" Value="56" />
+                                        <Setter Property="Margin" Value="0,0,0,3" />
+                                        <Setter Property="Padding" Value="16,0" />
+                                        <Setter Property="FontSize" Value="22" />
+                                        <Setter Property="FontWeight" Value="Light" />
+                                        <Setter Property="VerticalContentAlignment" Value="Center" />
+                                    </Style>
+                                    <Style Selector="ListBox.metro-tiles ListBoxItem /template/ ContentPresenter#PART_ContentPresenter, ListBox.metro-list ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
+                                        <Setter Property="Background" Value="{DynamicResource ThemeControlLowBrush}" />
+                                        <Setter Property="CornerRadius" Value="0" />
+                                    </Style>
+                                    <Style Selector="ListBox.metro-tiles ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter, ListBox.metro-list ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+                                        <Setter Property="Background" Value="{DynamicResource ThemeControlMidBrush}" />
+                                    </Style>
+                                    <Style Selector="ListBox.metro-tiles ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ListBox.metro-tiles ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter, ListBox.metro-list ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ListBox.metro-list ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+                                        <Setter Property="Background" Value="{DynamicResource ThemeAccentBrush}" />
+                                        <Setter Property="Foreground" Value="White" />
+                                    </Style>
+                                    <Style Selector="TextBlock.metro-label">
+                                        <Setter Property="FontSize" Value="15" />
+                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                        <Setter Property="Opacity" Value="0.65" />
+                                        <Setter Property="Margin" Value="3,0,0,6" />
+                                    </Style>
+                                </Border.Styles>
+                                <Grid ColumnDefinitions="250,16,304,16,304" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="8">
+                                    <!-- Headline: the pending selection, large and light. -->
+                                    <TextBlock
+                                        FontSize="40"
+                                        FontWeight="Light"
+                                        Grid.ColumnSpan="5"
+                                        Text="{Binding LookupSelectionText}"
+                                        TextTrimming="CharacterEllipsis" />
 
-                                            <StackPanel Grid.Column="1" Spacing="6">
-                                                <TextBlock FontWeight="SemiBold" Text="Chapters" />
-                                                <ListBox
-                                                    Height="280"
-                                                    ItemsSource="{Binding LookupChapters}"
-                                                    Name="LookupChaptersList"
-                                                    ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                                    ScrollViewer.VerticalScrollBarVisibility="Auto"
-                                                    SelectedItem="{Binding SelectedLookupChapter, Mode=TwoWay}" />
-                                            </StackPanel>
+                                    <TextBlock Classes="metro-label" Grid.Column="0" Grid.Row="1" Text="BOOK" />
+                                    <TextBlock Classes="metro-label" Grid.Column="2" Grid.Row="1" Text="CHAPTER" />
+                                    <TextBlock Classes="metro-label" Grid.Column="4" Grid.Row="1" Text="VERSE" />
 
-                                            <StackPanel Grid.Column="2" Spacing="6">
-                                                <TextBlock FontWeight="SemiBold" Text="Verses" />
-                                                <ListBox
-                                                    Height="280"
-                                                    ItemsSource="{Binding LookupVerses}"
-                                                    Name="LookupVersesList"
-                                                    ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                                    ScrollViewer.VerticalScrollBarVisibility="Auto"
-                                                    SelectedItem="{Binding SelectedLookupVerse, Mode=TwoWay}" />
-                                            </StackPanel>
-                                        </Grid>
-                                        <Button
-                                            Click="OnLookupGoButtonClick"
-                                            Content="Go"
-                                            HorizontalAlignment="Right"
-                                            Margin="0,10,0,0"
-                                            MinWidth="96" />
-                                    </StackPanel>
-                                </Border>
-                            </Flyout>
+                                    <!-- Each column scrolls independently, so picking a verse never means
+                                         scrolling past the chapter tiles. -->
+                                    <ListBox
+                                        Classes="metro-list"
+                                        Grid.Column="0"
+                                        Grid.Row="2"
+                                        Height="470"
+                                        ItemsSource="{Binding LookupBooks}"
+                                        Name="LookupBooksList"
+                                        ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                        ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                        SelectedItem="{Binding SelectedLookupBook, Mode=TwoWay}">
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate x:DataType="model:ScriptureLookupBook">
+                                                <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+
+                                    <ListBox
+                                        Classes="metro-tiles"
+                                        Grid.Column="2"
+                                        Grid.Row="2"
+                                        Height="470"
+                                        ItemsSource="{Binding LookupChapters}"
+                                        Name="LookupChaptersList"
+                                        ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                        ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                        SelectedItem="{Binding SelectedLookupChapter, Mode=TwoWay}">
+                                        <ListBox.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <WrapPanel />
+                                            </ItemsPanelTemplate>
+                                        </ListBox.ItemsPanel>
+                                    </ListBox>
+
+                                    <ListBox
+                                        Classes="metro-tiles"
+                                        Grid.Column="4"
+                                        Grid.Row="2"
+                                        Height="470"
+                                        ItemsSource="{Binding LookupVerses}"
+                                        Name="LookupVersesList"
+                                        ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                        ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                        SelectedItem="{Binding SelectedLookupVerse, Mode=TwoWay}">
+                                        <ListBox.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <WrapPanel />
+                                            </ItemsPanelTemplate>
+                                        </ListBox.ItemsPanel>
+                                    </ListBox>
+
+                                    <Button
+                                        Background="{DynamicResource ThemeAccentBrush}"
+                                        Click="OnLookupGoButtonClick"
+                                        Content="Go"
+                                        CornerRadius="0"
+                                        FontSize="22"
+                                        FontWeight="SemiBold"
+                                        Foreground="White"
+                                        Grid.Column="2"
+                                        Grid.ColumnSpan="3"
+                                        Grid.Row="3"
+                                        Height="56"
+                                        HorizontalAlignment="Right"
+                                        HorizontalContentAlignment="Center"
+                                        Margin="0,6,0,0"
+                                        MinWidth="160"
+                                        VerticalContentAlignment="Center" />
+                                </Grid>
+                            </Border>
+                        </Flyout>
                         </Button.Flyout>
                     </Button>
                     <ToggleButton

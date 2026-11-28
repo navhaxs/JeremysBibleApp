@@ -167,10 +167,17 @@ public class ScriptureViewModel : ViewModelBase, IDisposable
         get => _selectedLookupBook;
         set
         {
+            // One-shot flag: consume it up front so it can never outlive this call, even when
+            // the book is unchanged and we return early (a stale flag used to make the *next*
+            // genuine book change wrongly keep the old chapter).
+            var preserveChapter = _preserveChapterOnBookChange;
+            _preserveChapterOnBookChange = false;
+
             if (Equals(_selectedLookupBook, value))
                 return;
 
             this.RaiseAndSetIfChanged(ref _selectedLookupBook, value);
+            this.RaisePropertyChanged(nameof(LookupSelectionText));
             if (value == null)
                 return;
 
@@ -182,9 +189,20 @@ public class ScriptureViewModel : ViewModelBase, IDisposable
                 var chapterCount = GetChapterCount(value.Code);
                 LookupChapters = Enumerable.Range(1, chapterCount).ToArray();
 
-                if (!_preserveChapterOnBookChange)
-                    SelectedLookupChapter = 1;
-                _preserveChapterOnBookChange = false;
+                if (preserveChapter)
+                {
+                    // Restoring a position: keep chapter/verse, just make them valid for this book.
+                    if (_selectedLookupChapter > chapterCount)
+                        SelectedLookupChapter = chapterCount;
+                    RefreshVerses(resetToFirstVerse: false);
+                    return;
+                }
+
+                SelectedLookupChapter = 1;
+                // The chapter setter is a no-op when the chapter was already 1, so it can't be
+                // relied on to rebuild the verse list or reset the verse — a new book must
+                // always start at verse 1 with that book's own verse count.
+                RefreshVerses(resetToFirstVerse: true);
             });
         }
     }
@@ -194,17 +212,23 @@ public class ScriptureViewModel : ViewModelBase, IDisposable
         get => _selectedLookupChapter;
         set
         {
+            // One-shot flag, consumed up front (see SelectedLookupBook): when the chapter is
+            // unchanged we return early, and a flag left set would make the user's next manual
+            // chapter pick keep the old verse instead of resetting to 1.
+            var preserveVerse = _preserveVerseOnChapterRefresh;
+            _preserveVerseOnChapterRefresh = false;
+
             if (_selectedLookupChapter == value)
                 return;
 
             this.RaiseAndSetIfChanged(ref _selectedLookupChapter, value);
+            this.RaisePropertyChanged(nameof(LookupSelectionText));
             this.RaisePropertyChanged(nameof(CanGoToPreviousChapter));
             this.RaisePropertyChanged(nameof(CanGoToNextChapter));
             DebounceReadingProgressSync();
 
-            if (_preserveVerseOnChapterRefresh)
+            if (preserveVerse)
             {
-                _preserveVerseOnChapterRefresh = false;
                 RefreshVerses(resetToFirstVerse: false);
                 return;
             }
@@ -224,9 +248,14 @@ public class ScriptureViewModel : ViewModelBase, IDisposable
         set
         {
             this.RaiseAndSetIfChanged(ref _selectedLookupVerse, value);
+            this.RaisePropertyChanged(nameof(LookupSelectionText));
             DebounceReadingProgressSync();
         }
     }
+
+    /// <summary>"John 3:16" for the picker's headline; reflects the pending (not yet applied) selection.</summary>
+    public string LookupSelectionText =>
+        _selectedLookupBook == null ? "" : $"{_selectedLookupBook.Name} {_selectedLookupChapter}:{_selectedLookupVerse}";
 
     // ── Position Management ──────────────────────────────────────────────────
 
@@ -234,7 +263,7 @@ public class ScriptureViewModel : ViewModelBase, IDisposable
     {
         _preserveVerseOnChapterRefresh = true;
         SelectedLookupChapter = Math.Max(1, chapter);
-        SelectedLookupVerse = Math.Max(1, verse);
+        SelectedLookupVerse = ClampVerse(verse);
     }
 
     /// <summary>
@@ -249,7 +278,7 @@ public class ScriptureViewModel : ViewModelBase, IDisposable
         SelectedLookupBook = book;
         _preserveVerseOnChapterRefresh = true;
         SelectedLookupChapter = Math.Max(1, chapter);
-        SelectedLookupVerse = Math.Max(1, verse);
+        SelectedLookupVerse = ClampVerse(verse);
     }
 
     // ── Book Loading ─────────────────────────────────────────────────────────
@@ -325,7 +354,7 @@ public class ScriptureViewModel : ViewModelBase, IDisposable
             SelectedLookupBook = _lookupBooks[0];
 
         SelectedLookupChapter = Math.Max(1, initialSelectionChapter);
-        SelectedLookupVerse = Math.Max(1, initialSelectionVerse);
+        SelectedLookupVerse = ClampVerse(initialSelectionVerse);
         Header = $"{_bookTitle} {SelectedLookupChapter}:{SelectedLookupVerse}";
     }
 
@@ -343,6 +372,15 @@ public class ScriptureViewModel : ViewModelBase, IDisposable
 
         if (resetToFirstVerse || _selectedLookupVerse < 1 || _selectedLookupVerse > verseCount)
             SelectedLookupVerse = 1;
+    }
+
+    // A restored/reader-reported verse can exceed the chapter's real verse count (stale saved
+    // position, different versification); keep it inside the list the picker actually shows.
+    private int ClampVerse(int verse)
+    {
+        var code = _selectedLookupBook?.Code;
+        var max = string.IsNullOrWhiteSpace(code) ? int.MaxValue : GetVerseCount(code, _selectedLookupChapter);
+        return Math.Clamp(verse, 1, max);
     }
 
     private int GetChapterCount(string code)

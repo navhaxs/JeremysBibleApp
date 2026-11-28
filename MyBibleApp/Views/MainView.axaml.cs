@@ -1703,6 +1703,22 @@ public partial class MainView : UserControl
         _chapterMarkersCanvas.IsVisible = true;
     }
 
+    // Bring each picker list's selected item into view when the flyout opens, so the current
+    // book / chapter / verse is visible instead of the user having to scroll to find it.
+    private void OnLookupFlyoutOpened(object? sender, EventArgs e)
+    {
+        if (sender is not Flyout { Content: Control content }) return;
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            foreach (var list in content.GetVisualDescendants().OfType<ListBox>())
+            {
+                if (list.SelectedItem != null)
+                    list.ScrollIntoView(list.SelectedItem);
+            }
+        }, DispatcherPriority.Loaded);
+    }
+
     private async void OnLookupGoButtonClick(object? sender, RoutedEventArgs e)
     {
         if (_isApplyingLookupSelection) return;
