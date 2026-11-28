@@ -468,3 +468,8 @@ git-filter-repo
 tIeCLkB8geYtW.webp
 /tools/
 /media-tool-kit-xml-bibles for freeshow/
+
+# Android signing material
+*.keystore
+*.jks
+*.b64
