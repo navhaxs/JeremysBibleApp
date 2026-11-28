@@ -65,6 +65,7 @@ jobs:
           dotnet publish MyBibleApp.Android/MyBibleApp.Android.csproj \
             -c Release -f net10.0-android36.0 \
             -p:AcceptAndroidSDKLicenses=true -p:InstallAndroidDependencies=true \
+            -p:AndroidEnableProfiledAot=false \
             -p:ApplicationVersion=${{ steps.ver.outputs.code }} \
             -p:ApplicationDisplayVersion=${{ steps.ver.outputs.display }} \
             -p:AndroidKeyStore=true \
