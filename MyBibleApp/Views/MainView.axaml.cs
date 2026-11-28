@@ -383,14 +383,22 @@ public partial class MainView : UserControl
             RefreshReaderProgress();
         };
 
-        this.GetObservable(IsVisibleProperty).Subscribe(isVisible =>
+        // Avalonia 12 / ReactiveUI 28 no longer bring System.Reactive's Subscribe(Action<T>), so use
+        // PropertyChanged directly. Emit once up front to match GetObservable's replay-current-value.
+        void OnIsVisibleChanged(bool isVisible)
         {
             // The secondary split pane starts hidden; wire scroll tracking once it is shown.
             if (isVisible)
                 EnsureScrollTrackingAttached();
 
             RefreshReaderProgress();
-        });
+        }
+        PropertyChanged += (_, e) =>
+        {
+            if (e.Property == IsVisibleProperty)
+                OnIsVisibleChanged(IsVisible);
+        };
+        OnIsVisibleChanged(IsVisible);
     }
 
     private void OnLoaded(object? sender, RoutedEventArgs e)
