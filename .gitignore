@@ -473,3 +473,6 @@ tIeCLkB8geYtW.webp
 *.keystore
 *.jks
 *.b64
+
+# UI test harness: pre-fetched BSB USX cache (dev data, not app data)
+.test-cache/

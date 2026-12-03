@@ -15,7 +15,7 @@
 ## Sync behavior and persistence
 - `SyncCoordinator` is local-first: reading progress and preferences are saved locally before remote sync (`CurrentReadingProgress`, `UserPreferences`).
 - Offline behavior queues operations via `ISyncQueueManager`; reconnect or manual `ForceSync()` replays queue.
-- Local storage defaults to `%APPDATA%\MyBibleApp\LocalStorage` (`FileBasedLocalStorageProvider`).
+- Local storage defaults to `%APPDATA%\MyBibleApp\LocalStorage` (`FileBasedLocalStorageProvider`). All app data paths come from `AppPaths` (`MyBibleApp.Sync/Services/Sync/AppPaths.cs`); env var `MYBIBLEAPP_DATA_DIR` redirects the whole `MyBibleApp` data root (used by UI tests).
 - Google Drive storage uses `appDataFolder` JSON files (`user_data.json`, `annotations.json`). `user_data.json` contains both reading progress and preferences in a single file.
 - Desktop auth uses OAuth with `DriveAppdata` scope and a token cache folder `%APPDATA%\MyBibleApp\google_auth_tokens` (absolute path so rebuilds don't wipe it).
 
@@ -34,9 +34,22 @@
 ## Commands and workflows (verified where noted)
 - Build desktop target: `dotnet build MyBibleApp.Desktop/MyBibleApp.Desktop.csproj` (verified).
 - Run desktop app: `dotnet run --project MyBibleApp.Desktop/MyBibleApp.Desktop.csproj`.
-- Run sync tests: `dotnet test MyBibleApp.Sync.Tests/MyBibleApp.Sync.Tests.csproj` (verified: 84 passing).
+- Run all tests with terse output: `scripts\test.ps1` (`-Project Sync|Journal|UiTests`, `-Filter <name>`, `-NoBuild -Repeat 10` to hunt flakes).
+- Run sync tests: `dotnet test MyBibleApp.Sync.Tests/MyBibleApp.Sync.Tests.csproj` (verified: 107 passing).
 - SDK baseline is .NET 10 preview-style (`global.json` pins `10.0.0` with prerelease allowed).
 - Central package versions are in `Directory.Packages.props`; update versions there, not per project.
+
+## Headless UI tests (`MyBibleApp.UiTests/`)
+
+Boots the real `App` + `MainWindow` with `Avalonia.Headless` (real Skia rendering, no display), so a UI change can be checked by clicking through it and looking at the result. Run: `scripts\test.ps1 -Project UiTests` (add `-Filter VersePicker`, `-NoBuild` as needed). A plain `dotnet test` works too but prints build warnings.
+
+- **Read the screenshots.** They land in `MyBibleApp.UiTests/bin/Debug/net10.0/screenshots/`. After any UI change, open the relevant PNG: a passing assertion does not prove it looks right.
+- **Isolation (env vars, set by `HeadlessSession` before the app starts):** `MYBIBLEAPP_DATA_DIR` = a per-run temp dir, so tests never touch the real `%APPDATA%\MyBibleApp`; `MYBIBLEAPP_DISABLE_SYNC=1` = no Google auto-sync and no silent sign-in. Both are read via `AppPaths` / `AppEnvironment` (`MyBibleApp.Sync/Services/Sync/`).
+- **BSB text is pre-seeded.** The first run downloads all 66 books once from fetch.bible into the gitignored `.test-cache/UsxCache/` at the repo root; every run copies that into its temp data dir, so tests are offline and fast. Delete `.test-cache` to re-fetch. If offline on the first run the app live-fetches missing books.
+- **Writing tests:** put the body in `await HeadlessSession.RunAsync(async () => { ... })` (UI thread). `UiTestHelpers.OpenMainWindow()` waits until the startup overlay is gone (it swallows clicks before that). Helpers: `FindByName<T>`, `FindByText<T>`, `Find<T>`, `Click` (real pointer events through hit-testing), `WaitUntil(condition, timeoutMs)`, `Screenshot(name)`. Wait for async UI with `WaitUntil`, never a fixed sleep.
+- All UI tests run **non-parallel** (one headless UI thread; `AssemblyInfo.cs`). xunit v3.
+- Headless renders at scale 1.0 only. Flyouts (e.g. the verse picker) are hosted in the window's own visual tree, so `FindByName` finds their contents once opened.
+- If every test fails with "Application Control policy has blocked ...dll", it is a transient Windows block on a fresh build: rerun (`scripts\test.ps1` retries once itself).
 
 ## Layout engine versioning (annotation compatibility)
 

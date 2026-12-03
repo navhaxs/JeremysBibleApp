@@ -28,6 +28,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MyBibleApp.Journal.Tests", 
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MyBibleApp.PanZoom", "MyBibleApp.PanZoom\MyBibleApp.PanZoom.csproj", "{FC08FF62-A8AF-4611-9DE3-B89A9767C14D}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MyBibleApp.UiTests", "MyBibleApp.UiTests\MyBibleApp.UiTests.csproj", "{B9DCD3B0-C2AB-4022-B3EC-20CFB1804E21}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -158,6 +160,18 @@ Global
 		{FC08FF62-A8AF-4611-9DE3-B89A9767C14D}.Release|x64.Build.0 = Release|Any CPU
 		{FC08FF62-A8AF-4611-9DE3-B89A9767C14D}.Release|x86.ActiveCfg = Release|Any CPU
 		{FC08FF62-A8AF-4611-9DE3-B89A9767C14D}.Release|x86.Build.0 = Release|Any CPU
+		{B9DCD3B0-C2AB-4022-B3EC-20CFB1804E21}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B9DCD3B0-C2AB-4022-B3EC-20CFB1804E21}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B9DCD3B0-C2AB-4022-B3EC-20CFB1804E21}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{B9DCD3B0-C2AB-4022-B3EC-20CFB1804E21}.Debug|x64.Build.0 = Debug|Any CPU
+		{B9DCD3B0-C2AB-4022-B3EC-20CFB1804E21}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{B9DCD3B0-C2AB-4022-B3EC-20CFB1804E21}.Debug|x86.Build.0 = Debug|Any CPU
+		{B9DCD3B0-C2AB-4022-B3EC-20CFB1804E21}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B9DCD3B0-C2AB-4022-B3EC-20CFB1804E21}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B9DCD3B0-C2AB-4022-B3EC-20CFB1804E21}.Release|x64.ActiveCfg = Release|Any CPU
+		{B9DCD3B0-C2AB-4022-B3EC-20CFB1804E21}.Release|x64.Build.0 = Release|Any CPU
+		{B9DCD3B0-C2AB-4022-B3EC-20CFB1804E21}.Release|x86.ActiveCfg = Release|Any CPU
+		{B9DCD3B0-C2AB-4022-B3EC-20CFB1804E21}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
