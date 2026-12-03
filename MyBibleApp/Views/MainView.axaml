@@ -97,20 +97,6 @@
 
         <!--  ── Navigation bar ──────────────────────────────────────────────────  -->
 
-        <!--  Header lookup button: transparent default, subtle fill on hover/press  -->
-        <Style Selector="Button#HeaderLookupButton">
-            <Setter Property="CornerRadius" Value="8" />
-            <Setter Property="Padding" Value="10,6" />
-            <Style.Resources>
-                <SolidColorBrush Color="Transparent" x:Key="ButtonBackground" />
-                <SolidColorBrush Color="#12808080" x:Key="ButtonBackgroundPointerOver" />
-                <SolidColorBrush Color="#22808080" x:Key="ButtonBackgroundPressed" />
-                <SolidColorBrush Color="Transparent" x:Key="ButtonBorderBrush" />
-                <SolidColorBrush Color="Transparent" x:Key="ButtonBorderBrushPointerOver" />
-                <SolidColorBrush Color="Transparent" x:Key="ButtonBorderBrushPressed" />
-            </Style.Resources>
-        </Style>
-
         <!--  ── Annotation toolbar styles ────────────────────────────────────────  -->
 
         <!--  Tool buttons: circular icon buttons (pen / eraser)  -->
@@ -226,16 +212,15 @@
     <Panel>
         <Grid RowDefinitions="Auto,Auto,*" RowSpacing="0">
             <Border
-                BorderBrush="{DynamicResource ThemeBorderMidBrush}"
-                BorderThickness="0,0,0,1"
+                Background="{DynamicResource M3SurfaceContainerBrush}"
                 Grid.Row="0"
-                Padding="12,12,12,10">
+                Padding="12,8,12,8">
                 <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="8">
 
                     <!--  Main app menu button  -->
                     <Button
                         x:Name="AppMenuButton"
-                        Classes="tool-btn"
+                        Classes="m3-icon"
                         Grid.Column="0"
                         VerticalAlignment="Center">
                         <material:MaterialIcon
@@ -432,81 +417,43 @@
                     </Button>
 
                     <Button
-                        Background="Transparent"
-                        BorderThickness="0"
+                        Classes="m3-title"
                         Grid.Column="1"
                         HorizontalAlignment="Left"
                         HorizontalContentAlignment="Left"
                         MinWidth="230"
                         x:Name="HeaderLookupButton">
                         <TextBlock
-                            FontSize="20"
-                            FontWeight="SemiBold"
+                            FontSize="22"
+                            FontWeight="Medium"
                             Text="{Binding Header}"
                             TextAlignment="Left"
                             VerticalAlignment="Center" />
                         <Button.Flyout>
-                            <Flyout Opened="OnLookupFlyoutOpened" Placement="BottomEdgeAlignedLeft">
+                            <Flyout FlyoutPresenterClasses="m3-dialog" Opened="OnLookupFlyoutOpened" Placement="BottomEdgeAlignedLeft">
                             <Border
                                 MaxHeight="660"
                                 MaxWidth="1000"
                                 MinWidth="700"
                                 Padding="24,20,24,20">
-                                <Border.Styles>
-                                    <!-- Metro-style flat tiles: big type, square corners, accent fill when selected. -->
-                                    <Style Selector="ListBox.metro-tiles ListBoxItem">
-                                        <Setter Property="Width" Value="60" />
-                                        <Setter Property="Height" Value="60" />
-                                        <Setter Property="Margin" Value="3" />
-                                        <Setter Property="Padding" Value="0" />
-                                        <Setter Property="FontSize" Value="24" />
-                                        <Setter Property="FontWeight" Value="Light" />
-                                        <Setter Property="HorizontalContentAlignment" Value="Center" />
-                                        <Setter Property="VerticalContentAlignment" Value="Center" />
-                                    </Style>
-                                    <Style Selector="ListBox.metro-list ListBoxItem">
-                                        <Setter Property="MinHeight" Value="56" />
-                                        <Setter Property="Margin" Value="0,0,0,3" />
-                                        <Setter Property="Padding" Value="16,0" />
-                                        <Setter Property="FontSize" Value="22" />
-                                        <Setter Property="FontWeight" Value="Light" />
-                                        <Setter Property="VerticalContentAlignment" Value="Center" />
-                                    </Style>
-                                    <Style Selector="ListBox.metro-tiles ListBoxItem /template/ ContentPresenter#PART_ContentPresenter, ListBox.metro-list ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
-                                        <Setter Property="Background" Value="{DynamicResource ThemeControlLowBrush}" />
-                                        <Setter Property="CornerRadius" Value="0" />
-                                    </Style>
-                                    <Style Selector="ListBox.metro-tiles ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter, ListBox.metro-list ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-                                        <Setter Property="Background" Value="{DynamicResource ThemeControlMidBrush}" />
-                                    </Style>
-                                    <Style Selector="ListBox.metro-tiles ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ListBox.metro-tiles ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter, ListBox.metro-list ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ListBox.metro-list ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-                                        <Setter Property="Background" Value="{DynamicResource ThemeAccentBrush}" />
-                                        <Setter Property="Foreground" Value="White" />
-                                    </Style>
-                                    <Style Selector="TextBlock.metro-label">
-                                        <Setter Property="FontSize" Value="15" />
-                                        <Setter Property="FontWeight" Value="SemiBold" />
-                                        <Setter Property="Opacity" Value="0.65" />
-                                        <Setter Property="Margin" Value="3,0,0,6" />
-                                    </Style>
-                                </Border.Styles>
                                 <Grid ColumnDefinitions="250,16,304,16,304" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="8">
                                     <!-- Headline: the pending selection, large and light. -->
                                     <TextBlock
                                         FontSize="40"
-                                        FontWeight="Light"
+                                        FontWeight="Normal"
+                                        Foreground="{DynamicResource M3OnSurfaceBrush}"
                                         Grid.ColumnSpan="5"
                                         Text="{Binding LookupSelectionText}"
                                         TextTrimming="CharacterEllipsis" />
 
-                                    <TextBlock Classes="metro-label" Grid.Column="0" Grid.Row="1" Text="BOOK" />
-                                    <TextBlock Classes="metro-label" Grid.Column="2" Grid.Row="1" Text="CHAPTER" />
-                                    <TextBlock Classes="metro-label" Grid.Column="4" Grid.Row="1" Text="VERSE" />
+                                    <TextBlock Classes="m3-label" Grid.Column="0" Grid.Row="1" Text="BOOK" />
+                                    <TextBlock Classes="m3-label" Grid.Column="2" Grid.Row="1" Text="CHAPTER" />
+                                    <TextBlock Classes="m3-label" Grid.Column="4" Grid.Row="1" Text="VERSE" />
 
                                     <!-- Each column scrolls independently, so picking a verse never means
                                          scrolling past the chapter tiles. -->
                                     <ListBox
-                                        Classes="metro-list"
+                                        Classes="m3-list"
                                         Grid.Column="0"
                                         Grid.Row="2"
                                         Height="470"
@@ -523,7 +470,7 @@
                                     </ListBox>
 
                                     <ListBox
-                                        Classes="metro-tiles"
+                                        Classes="m3-tile"
                                         Grid.Column="2"
                                         Grid.Row="2"
                                         Height="470"
@@ -540,7 +487,7 @@
                                     </ListBox>
 
                                     <ListBox
-                                        Classes="metro-tiles"
+                                        Classes="m3-tile"
                                         Grid.Column="4"
                                         Grid.Row="2"
                                         Height="470"
@@ -557,13 +504,9 @@
                                     </ListBox>
 
                                     <Button
-                                        Background="{DynamicResource ThemeAccentBrush}"
+                                        Classes="m3-filled"
                                         Click="OnLookupGoButtonClick"
                                         Content="Go"
-                                        CornerRadius="0"
-                                        FontSize="22"
-                                        FontWeight="SemiBold"
-                                        Foreground="White"
                                         Grid.Column="2"
                                         Grid.ColumnSpan="3"
                                         Grid.Row="3"
@@ -579,7 +522,7 @@
                         </Button.Flyout>
                     </Button>
                     <ToggleButton
-                        Classes="tool-btn"
+                        Classes="m3-icon"
                         Grid.Column="2"
                         IsCheckedChanged="OnSplitViewToggleIsCheckedChanged"
                         ToolTip.Tip="Split view"
@@ -590,7 +533,7 @@
                             Width="20" />
                     </ToggleButton>
                     <ToggleButton
-                        Classes="tool-btn"
+                        Classes="m3-icon"
                         Grid.Column="3"
                         x:Name="AnnotationToggle">
                         <material:MaterialIcon
@@ -599,7 +542,7 @@
                             Width="20" />
                     </ToggleButton>
                     <Button
-                        Classes="tool-btn"
+                        Classes="m3-icon"
                         Click="OnBibleReadingButtonClick"
                         Grid.Column="4"
                         ToolTip.Tip="My Bible Reading"
@@ -610,13 +553,13 @@
                             Width="20" />
                     </Button>
                     <Border
-                        Background="{DynamicResource ThemeAccentBrush4}"
+                        Background="{DynamicResource M3SurfaceContainerHighestBrush}"
                         CornerRadius="99"
                         Grid.Column="5"
                         Grid.ColumnSpan="2">
                         <StackPanel Orientation="Horizontal">
                             <Button
-                                Classes="tool-btn"
+                                Classes="m3-icon"
                                 Click="OnJournalsButtonClick"
                                 ToolTip.Tip="Journals"
                                 x:Name="JournalsButton">

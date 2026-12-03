@@ -1,0 +1,137 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!--
+        Material 3 component styles. Opt-in by class so nothing else in the app changes:
+          m3-icon        icon button (Button / ToggleButton); checked = primary container
+          m3-filled      filled button (primary)
+          m3-dialog      FlyoutPresenter surface (28dp radius, container-high)
+          m3-tile / m3-list   ListBox item styles for the verse picker
+        Colour roles (brushes) live in Material3Tokens.axaml (per Light/Dark theme variant).
+    -->
+    <!-- ── Icon button (48dp touch target, round, state layers) ─────────────── -->
+    <Style Selector="Button.m3-icon, ToggleButton.m3-icon">
+        <Setter Property="Width" Value="48" />
+        <Setter Property="Height" Value="48" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="24" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource M3OnSurfaceVariantBrush}" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.m3-icon /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.m3-icon /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="24" />
+    </Style>
+    <Style Selector="Button.m3-icon:pointerover /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.m3-icon:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource M3HoverLayerBrush}" />
+        <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="Button.m3-icon:pressed /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.m3-icon:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource M3PressedLayerBrush}" />
+    </Style>
+    <!-- Selected / toggled / flyout-open: primary container. -->
+    <Style Selector="ToggleButton.m3-icon:checked, Button.m3-icon:flyout-open">
+        <Setter Property="Foreground" Value="{DynamicResource M3OnPrimaryContainerBrush}" />
+    </Style>
+    <Style Selector="ToggleButton.m3-icon:checked /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.m3-icon:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.m3-icon:checked:pressed /template/ ContentPresenter#PART_ContentPresenter, Button.m3-icon:flyout-open /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource M3PrimaryContainerBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource M3OnPrimaryContainerBrush}" />
+    </Style>
+
+    <!-- ── Title button (header "Acts 1:18" lookup) ─────────────────────────── -->
+    <Style Selector="Button.m3-title">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource M3OnSurfaceBrush}" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="16" />
+        <Setter Property="Padding" Value="14,8" />
+    </Style>
+    <Style Selector="Button.m3-title /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="16" />
+    </Style>
+    <Style Selector="Button.m3-title:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource M3HoverLayerBrush}" />
+    </Style>
+    <Style Selector="Button.m3-title:pressed /template/ ContentPresenter#PART_ContentPresenter, Button.m3-title:flyout-open /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource M3PressedLayerBrush}" />
+    </Style>
+
+    <!-- ── Filled button ────────────────────────────────────────────────────── -->
+    <Style Selector="Button.m3-filled">
+        <Setter Property="Background" Value="{DynamicResource M3PrimaryBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource M3OnPrimaryBrush}" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="28" />
+        <Setter Property="FontSize" Value="18" />
+        <Setter Property="FontWeight" Value="Medium" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.m3-filled /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource M3PrimaryBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource M3OnPrimaryBrush}" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="28" />
+    </Style>
+    <Style Selector="Button.m3-filled:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource M3PrimaryHoverBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource M3OnPrimaryBrush}" />
+    </Style>
+    <Style Selector="Button.m3-filled:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource M3PrimaryPressedBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource M3OnPrimaryBrush}" />
+    </Style>
+
+    <!-- ── Dialog / menu surface ────────────────────────────────────────────── -->
+    <Style Selector="FlyoutPresenter.m3-dialog">
+        <Setter Property="Background" Value="{DynamicResource M3SurfaceContainerHighBrush}" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="28" />
+        <Setter Property="Padding" Value="0" />
+    </Style>
+
+    <!-- ── Picker lists ─────────────────────────────────────────────────────── -->
+    <Style Selector="ListBox.m3-tile ListBoxItem">
+        <Setter Property="Width" Value="60" />
+        <Setter Property="Height" Value="60" />
+        <Setter Property="Margin" Value="3" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="FontSize" Value="24" />
+        <Setter Property="FontWeight" Value="Normal" />
+        <Setter Property="Foreground" Value="{DynamicResource M3OnSurfaceBrush}" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ListBox.m3-list ListBoxItem">
+        <Setter Property="MinHeight" Value="56" />
+        <Setter Property="Margin" Value="0,0,0,4" />
+        <Setter Property="Padding" Value="16,0" />
+        <Setter Property="FontSize" Value="20" />
+        <Setter Property="FontWeight" Value="Normal" />
+        <Setter Property="Foreground" Value="{DynamicResource M3OnSurfaceBrush}" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ListBox.m3-tile ListBoxItem /template/ ContentPresenter#PART_ContentPresenter, ListBox.m3-list ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource M3SurfaceContainerHighestBrush}" />
+        <Setter Property="CornerRadius" Value="16" />
+    </Style>
+    <Style Selector="ListBox.m3-tile ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter, ListBox.m3-list ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource M3OutlineVariantBrush}" />
+    </Style>
+    <Style Selector="ListBox.m3-tile ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ListBox.m3-tile ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter, ListBox.m3-list ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ListBox.m3-list ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource M3PrimaryBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource M3OnPrimaryBrush}" />
+    </Style>
+    <Style Selector="TextBlock.m3-label">
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="FontWeight" Value="Medium" />
+        <Setter Property="LetterSpacing" Value="0.5" />
+        <Setter Property="Foreground" Value="{DynamicResource M3OnSurfaceVariantBrush}" />
+        <Setter Property="Margin" Value="4,0,0,6" />
+    </Style>
+</Styles>

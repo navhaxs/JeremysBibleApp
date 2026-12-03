@@ -1,0 +1,50 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!--
+        Material 3 colour roles, seeded from the app's blue accent (~#0E7DB0, hue ~200).
+        Palette values are hand-picked tonal steps (primary tone 40/80, containers 90/30, neutral
+        surfaces tinted toward the seed hue) rather than generated at runtime. To re-seed, replace
+        the values here — everything in Material3.axaml references only these keys.
+    -->
+    <ResourceDictionary.ThemeDictionaries>
+
+        <ResourceDictionary x:Key="Light">
+            <SolidColorBrush x:Key="M3PrimaryBrush" Color="#00668B" />
+            <SolidColorBrush x:Key="M3OnPrimaryBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="M3PrimaryContainerBrush" Color="#C4E7FF" />
+            <SolidColorBrush x:Key="M3OnPrimaryContainerBrush" Color="#001E2D" />
+            <SolidColorBrush x:Key="M3SurfaceBrush" Color="#F5FAFD" />
+            <SolidColorBrush x:Key="M3SurfaceContainerBrush" Color="#E9EEF1" />
+            <SolidColorBrush x:Key="M3SurfaceContainerHighBrush" Color="#E3E9EC" />
+            <SolidColorBrush x:Key="M3SurfaceContainerHighestBrush" Color="#DEE3E6" />
+            <SolidColorBrush x:Key="M3OnSurfaceBrush" Color="#171C1F" />
+            <SolidColorBrush x:Key="M3OnSurfaceVariantBrush" Color="#40484C" />
+            <SolidColorBrush x:Key="M3OutlineVariantBrush" Color="#BFC8CC" />
+            <!-- State layers: onSurface at 8% (hover) / 12% (pressed). -->
+            <SolidColorBrush x:Key="M3HoverLayerBrush" Color="#14171C1F" />
+            <SolidColorBrush x:Key="M3PressedLayerBrush" Color="#1F171C1F" />
+            <!-- Filled-button states: primary mixed with 8% / 12% onPrimary. -->
+            <SolidColorBrush x:Key="M3PrimaryHoverBrush" Color="#15739A" />
+            <SolidColorBrush x:Key="M3PrimaryPressedBrush" Color="#287FA3" />
+        </ResourceDictionary>
+
+        <ResourceDictionary x:Key="Dark">
+            <SolidColorBrush x:Key="M3PrimaryBrush" Color="#7BCFF5" />
+            <SolidColorBrush x:Key="M3OnPrimaryBrush" Color="#00344A" />
+            <SolidColorBrush x:Key="M3PrimaryContainerBrush" Color="#004C69" />
+            <SolidColorBrush x:Key="M3OnPrimaryContainerBrush" Color="#C4E7FF" />
+            <SolidColorBrush x:Key="M3SurfaceBrush" Color="#0E1417" />
+            <SolidColorBrush x:Key="M3SurfaceContainerBrush" Color="#1B2023" />
+            <SolidColorBrush x:Key="M3SurfaceContainerHighBrush" Color="#252B2E" />
+            <SolidColorBrush x:Key="M3SurfaceContainerHighestBrush" Color="#303639" />
+            <SolidColorBrush x:Key="M3OnSurfaceBrush" Color="#DEE3E7" />
+            <SolidColorBrush x:Key="M3OnSurfaceVariantBrush" Color="#BFC8CD" />
+            <SolidColorBrush x:Key="M3OutlineVariantBrush" Color="#3F484C" />
+            <SolidColorBrush x:Key="M3HoverLayerBrush" Color="#14DEE3E7" />
+            <SolidColorBrush x:Key="M3PressedLayerBrush" Color="#1FDEE3E7" />
+            <SolidColorBrush x:Key="M3PrimaryHoverBrush" Color="#89D3F6" />
+            <SolidColorBrush x:Key="M3PrimaryPressedBrush" Color="#97D7F7" />
+        </ResourceDictionary>
+
+    </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>
