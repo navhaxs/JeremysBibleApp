@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Text.Json;
 using System.Threading.Tasks;
+using MyBibleApp.Services.Sync;
 
 namespace MyBibleApp.Services;
 
@@ -67,8 +68,7 @@ public sealed class UiPreferencesStore
 
     private static string GetDefaultStoragePath()
     {
-        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-        return Path.Combine(appData, "MyBibleApp");
+        return AppPaths.Root;
     }
 
     private sealed class UiPreferencesData

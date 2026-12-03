@@ -7,8 +7,7 @@ internal static class SyncStoragePaths
 {
     public static string GetLocalStorageDirectory()
     {
-        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-        return Path.Combine(appData, "MyBibleApp", "LocalStorage");
+        return AppPaths.LocalStorageDirectory;
     }
 
     public static string GetQueueStorageDirectory()

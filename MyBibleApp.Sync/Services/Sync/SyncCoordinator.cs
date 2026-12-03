@@ -172,6 +172,9 @@ public class SyncCoordinator : ISyncCoordinator
 
     public async Task<bool> TrySilentAuthAsync()
     {
+        if (AppEnvironment.IsSyncDisabled)
+            return false;
+
         if (_isOffline)
             return false;
 
@@ -287,6 +290,9 @@ public class SyncCoordinator : ISyncCoordinator
 
     public void StartAutoSync(TimeSpan interval)
     {
+        if (AppEnvironment.IsSyncDisabled)
+            return;
+
         StopAutoSync();
 
         _autoSyncCts = new CancellationTokenSource();

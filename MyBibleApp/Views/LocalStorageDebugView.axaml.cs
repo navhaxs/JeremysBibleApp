@@ -6,6 +6,7 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using MyBibleApp.Services;
+using MyBibleApp.Services.Sync;
 
 namespace MyBibleApp.Views;
 
@@ -28,9 +29,7 @@ public partial class LocalStorageDebugView : UserControl
     {
         var storage = SharedSyncRuntime.Instance.LocalStorageProvider;
 
-        var storagePath = System.IO.Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "MyBibleApp", "LocalStorage");
+        var storagePath = AppPaths.LocalStorageDirectory;
 
         if (this.FindControl<TextBlock>("StoragePathText") is { } pathText)
             pathText.Text = storagePath;

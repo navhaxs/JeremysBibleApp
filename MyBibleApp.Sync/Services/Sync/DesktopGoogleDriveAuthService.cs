@@ -21,9 +21,7 @@ public class DesktopGoogleDriveAuthService : IGoogleDriveAuthService
     private const string TokenStoreFolderName = "google_auth_tokens";
     private const string LegacyTokenStoreFolderName = "token_cache_appdata";
 
-    private static readonly string AppDataRoot = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-        "MyBibleApp");
+    private static readonly string AppDataRoot = AppPaths.Root;
 
     /// <summary>
     /// Absolute path under %APPDATA%\MyBibleApp so the token survives rebuilds.

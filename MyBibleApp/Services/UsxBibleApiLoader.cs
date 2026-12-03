@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Xml.Linq;
 using MyBibleApp.Models;
+using MyBibleApp.Services.Sync;
 
 namespace MyBibleApp.Services;
 
@@ -23,9 +24,7 @@ public sealed class UsxBibleApiLoader
     private static readonly HttpClient HttpClient = new();
     private static readonly ConcurrentDictionary<string, string> MemoryCache = new(StringComparer.OrdinalIgnoreCase);
 
-    private static readonly string DiskCacheDirectory = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-        "MyBibleApp", "UsxCache");
+    private static readonly string DiskCacheDirectory = AppPaths.UsxCacheDirectory;
 
     private readonly UsxBibleParser _parser;
 

@@ -163,7 +163,5 @@ public sealed class TranslationManager
         File.Move(tempPath, filePath, overwrite: true);
     }
 
-    private static string GetDefaultTranslationsRoot() => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-        "MyBibleApp", "Translations");
+    private static string GetDefaultTranslationsRoot() => AppPaths.TranslationsDirectory;
 }

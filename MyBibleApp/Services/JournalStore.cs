@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using MyBibleApp.Models;
+using MyBibleApp.Services.Sync;
 
 namespace MyBibleApp.Services;
 
@@ -691,7 +692,6 @@ public sealed class JournalStore : IJournalStore
 
     private static string GetDefaultStoragePath()
     {
-        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-        return Path.Combine(appData, "MyBibleApp", "LocalStorage");
+        return AppPaths.LocalStorageDirectory;
     }
 }
