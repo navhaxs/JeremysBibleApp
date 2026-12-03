@@ -236,6 +236,9 @@ public class SyncCoordinator : ISyncCoordinator
 
     public async Task<bool> AuthenticateAsync(string? code = null)
     {
+        if (AppEnvironment.IsSyncDisabled)
+            return false;
+
         var result = await _authService.AuthenticateAsync().ConfigureAwait(false);
         if (result.IsSuccess)
         {
@@ -449,6 +452,9 @@ public class SyncCoordinator : ISyncCoordinator
 
     public async Task<PullResult> PullFromDriveAsync()
     {
+        if (AppEnvironment.IsSyncDisabled)
+            return PullResult.Failure("Sync disabled by " + AppEnvironment.DisableSyncVar);
+
         if (_isOffline || !_authService.IsAuthenticated)
             return PullResult.Failure("Not authenticated or offline");
 

@@ -12,7 +12,8 @@ param(
     [ValidateSet('Sync', 'Journal', 'UiTests', 'All')][string]$Project = 'All',
     [string]$Filter,
     [ValidateRange(1, 1000)][int]$Repeat = 1,
-    [switch]$NoBuild
+    [switch]$NoBuild,
+    [switch]$IncludeRender   # also run the slow render matrix (Category=Render); scripts\render.ps1 is the usual way
 )
 
 $ErrorActionPreference = 'Stop'
@@ -25,7 +26,12 @@ function Invoke-TestRun([string]$proj, [bool]$skipBuild) {
     $ErrorActionPreference = 'Continue'
     $testArgs = @('test', "$repo\$proj\$proj.csproj", '--nologo', '-v', 'q', '-clp:ErrorsOnly', '--logger', 'console;verbosity=minimal')
     if ($skipBuild) { $testArgs += '--no-build' }
-    if ($Filter) { $testArgs += @('--filter', "FullyQualifiedName~$Filter") }
+    # The ~40s render matrix is excluded unless asked for (-IncludeRender, or a -Filter that names it).
+    $skipRender = -not $IncludeRender -and -not ($Filter -match 'Render')
+    $filterExpr = @()
+    if ($Filter) { $filterExpr += "FullyQualifiedName~$Filter" }
+    if ($skipRender) { $filterExpr += 'Category!=Render' }
+    if ($filterExpr.Count -gt 0) { $testArgs += @('--filter', ($filterExpr -join '&')) }
     $out = @(& dotnet @testArgs 2>&1 | ForEach-Object { "$_" })
     # Windows Application Control intermittently blocks a freshly built DLL (every test fails to load it): retry once.
     if ($out -match 'Application Control policy has blocked') {

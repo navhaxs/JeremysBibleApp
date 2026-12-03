@@ -30,6 +30,24 @@ public static class UiTestHelpers
         return window;
     }
 
+    /// <summary>
+    /// Picks a theme the way a user does: open the app menu, click the theme swatch, close the menu, and wait until the
+    /// app's theme variant matches. Call on a window from <see cref="OpenMainWindow"/>.
+    /// </summary>
+    public static void SetTheme(Window window, Models.AppTheme theme)
+    {
+        var menu = window.FindByName<Button>("AppMenuButton") ?? throw new InvalidOperationException("AppMenuButton not found");
+        window.Click(menu);
+        if (!WaitUntil(() => window.Find<Button>(b => b.Tag as string == theme.Id) != null, 5000))
+            throw new TimeoutException($"theme swatch '{theme.Id}' never appeared in the app menu");
+
+        window.Click(window.Find<Button>(b => b.Tag as string == theme.Id)!);
+        menu.Flyout?.Hide();
+        if (!WaitUntil(() => Application.Current?.ActualThemeVariant == theme.Variant, 5000))
+            throw new TimeoutException($"theme variant never became {theme.Variant} for '{theme.Id}'");
+        Settle();
+    }
+
     /// <summary>Drains pending dispatcher work (layout, bindings, render) so the next assertion sees a stable UI.</summary>
     public static void Settle() => Dispatcher.UIThread.RunJobs();
 
@@ -78,6 +96,15 @@ public static class UiTestHelpers
     public static void Click(this Window window, Control target)
     {
         var p = target.CentreIn(window);
+        window.MouseMove(p);
+        window.MouseDown(p, MouseButton.Left);
+        window.MouseUp(p, MouseButton.Left);
+        Settle();
+    }
+
+    /// <summary>Real pointer click at a window-coordinate point, then lets the UI settle.</summary>
+    public static void ClickAt(this Window window, Point p)
+    {
         window.MouseMove(p);
         window.MouseDown(p, MouseButton.Left);
         window.MouseUp(p, MouseButton.Left);
