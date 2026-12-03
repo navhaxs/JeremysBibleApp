@@ -17,7 +17,7 @@
 - Offline behavior queues operations via `ISyncQueueManager`; reconnect or manual `ForceSync()` replays queue.
 - Local storage defaults to `%APPDATA%\MyBibleApp\LocalStorage` (`FileBasedLocalStorageProvider`).
 - Google Drive storage uses `appDataFolder` JSON files (`user_data.json`, `annotations.json`). `user_data.json` contains both reading progress and preferences in a single file.
-- Desktop auth uses OAuth with `DriveAppdata` scope and a token cache folder `token_cache_appdata`.
+- Desktop auth uses OAuth with `DriveAppdata` scope and a token cache folder `%APPDATA%\MyBibleApp\google_auth_tokens` (absolute path so rebuilds don't wipe it).
 
 ## Bible content pipeline
 - Book metadata and defaults come from assets: `Assets/books.json`, `Assets/last_verse.json`.

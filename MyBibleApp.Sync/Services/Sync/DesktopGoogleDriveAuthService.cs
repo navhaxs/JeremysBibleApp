@@ -18,7 +18,18 @@ public class DesktopGoogleDriveAuthService : IGoogleDriveAuthService
 {
     private const string ApplicationName = "MyBibleApp";
     private const string CredentialsFileName = "credentials.json";
-    private const string TokenStorePath = "token_cache_appdata";
+    private const string TokenStoreFolderName = "google_auth_tokens";
+    private const string LegacyTokenStoreFolderName = "token_cache_appdata";
+
+    private static readonly string AppDataRoot = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+        "MyBibleApp");
+
+    /// <summary>
+    /// Absolute path under %APPDATA%\MyBibleApp so the token survives rebuilds.
+    /// (A relative path resolves against the working directory, i.e. bin\Debug\..., which rebuilds wipe.)
+    /// </summary>
+    private static readonly string TokenStorePath = Path.Combine(AppDataRoot, TokenStoreFolderName);
 
     private UserCredential? _credential;
     private string? _currentUserEmail;
@@ -105,6 +116,8 @@ public class DesktopGoogleDriveAuthService : IGoogleDriveAuthService
 
             await using var parsedCredentialsStream = new MemoryStream(Encoding.UTF8.GetBytes(credentialsJson));
             var clientSecrets = GoogleClientSecrets.FromStream(parsedCredentialsStream).Secrets;
+
+            MigrateLegacyTokenStore();
 
             if (silentOnly)
             {
@@ -212,6 +225,40 @@ public class DesktopGoogleDriveAuthService : IGoogleDriveAuthService
         catch (Exception ex)
         {
             return AuthenticationResult.Failure($"Authentication failed: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// One-time copy of a token cache left in an old location (working-directory-relative, or the
+    /// earlier %APPDATA%\MyBibleApp\token_cache_appdata name).
+    /// </summary>
+    private static void MigrateLegacyTokenStore()
+    {
+        try
+        {
+            if (Directory.Exists(TokenStorePath))
+                return;
+
+            var legacyCandidates = new[]
+            {
+                Path.Combine(AppDataRoot, LegacyTokenStoreFolderName),
+                Path.GetFullPath(LegacyTokenStoreFolderName)
+            };
+
+            foreach (var legacy in legacyCandidates)
+            {
+                if (!Directory.Exists(legacy))
+                    continue;
+
+                Directory.CreateDirectory(TokenStorePath);
+                foreach (var file in Directory.GetFiles(legacy))
+                    File.Copy(file, Path.Combine(TokenStorePath, Path.GetFileName(file)), overwrite: false);
+                return;
+            }
+        }
+        catch
+        {
+            // Best effort — user just signs in again.
         }
     }
 
