@@ -418,6 +418,7 @@
 
                     <Button
                         Classes="m3-title"
+                        Click="OnHeaderLookupButtonClick"
                         Grid.Column="1"
                         HorizontalAlignment="Left"
                         HorizontalContentAlignment="Left"
@@ -1157,6 +1158,153 @@
                     x:Name="HScrollLockIconLocked" />
             </Panel>
         </Button>
+
+        <!--  ── Full-screen verse picker (narrow / phone widths) ──────────────────
+              Replaces the HeaderLookupButton flyout, which is a fixed 3-column dialog far wider than a
+              phone. One step (Book → Chapter → Verse) is shown at a time; picking a book or chapter
+              advances to the next step. Binds to the same view-model selection as the flyout.  -->
+        <Grid
+            Background="{DynamicResource M3SurfaceContainerHighBrush}"
+            IsVisible="False"
+            RowDefinitions="Auto,Auto,*,Auto"
+            ZIndex="40"
+            x:Name="CompactLookupOverlay">
+            <Grid
+                ColumnDefinitions="Auto,*"
+                Grid.Row="0"
+                Margin="8,8,16,0">
+                <Button
+                    Classes="m3-icon"
+                    Click="OnCompactLookupCloseClick"
+                    ToolTip.Tip="Close"
+                    x:Name="CompactLookupCloseButton">
+                    <material:MaterialIcon
+                        Height="24"
+                        Kind="Close"
+                        Width="24" />
+                </Button>
+                <TextBlock
+                    FontSize="28"
+                    Foreground="{DynamicResource M3OnSurfaceBrush}"
+                    Grid.Column="1"
+                    Margin="8,0,0,0"
+                    Text="{Binding LookupSelectionText}"
+                    TextTrimming="CharacterEllipsis"
+                    VerticalAlignment="Center" />
+            </Grid>
+
+            <!--  Step tabs: each shows the pending value for its step, so a chapter-only change is one tap away.  -->
+            <Grid
+                ColumnDefinitions="2*,*,*"
+                ColumnSpacing="8"
+                Grid.Row="1"
+                Margin="16,12,16,8">
+                <ToggleButton
+                    Classes="m3-step"
+                    Click="OnCompactLookupStepClick"
+                    Grid.Column="0"
+                    IsChecked="True"
+                    Tag="0"
+                    x:Name="CompactStepBook">
+                    <StackPanel>
+                        <TextBlock Classes="m3-step-label" Text="BOOK" />
+                        <TextBlock
+                            FontSize="18"
+                            Text="{Binding SelectedLookupBook.Name}"
+                            TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </ToggleButton>
+                <ToggleButton
+                    Classes="m3-step"
+                    Click="OnCompactLookupStepClick"
+                    Grid.Column="1"
+                    Tag="1"
+                    x:Name="CompactStepChapter">
+                    <StackPanel>
+                        <TextBlock Classes="m3-step-label" Text="CHAPTER" />
+                        <TextBlock FontSize="18" Text="{Binding SelectedLookupChapter}" />
+                    </StackPanel>
+                </ToggleButton>
+                <ToggleButton
+                    Classes="m3-step"
+                    Click="OnCompactLookupStepClick"
+                    Grid.Column="2"
+                    Tag="2"
+                    x:Name="CompactStepVerse">
+                    <StackPanel>
+                        <TextBlock Classes="m3-step-label" Text="VERSE" />
+                        <TextBlock FontSize="18" Text="{Binding SelectedLookupVerse}" />
+                    </StackPanel>
+                </ToggleButton>
+            </Grid>
+
+            <Panel Grid.Row="2" Margin="16,0">
+                <ListBox
+                    Classes="m3-list"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    IsVisible="{Binding #CompactStepBook.IsChecked}"
+                    ItemsSource="{Binding LookupBooks}"
+                    ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                    ScrollViewer.VerticalScrollBarVisibility="Auto"
+                    SelectedItem="{Binding SelectedLookupBook, Mode=TwoWay}"
+                    Tapped="OnCompactLookupItemTapped"
+                    Tag="1"
+                    x:Name="CompactLookupBooksList">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="model:ScriptureLookupBook">
+                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+
+                <ListBox
+                    Classes="m3-tile"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    IsVisible="{Binding #CompactStepChapter.IsChecked}"
+                    ItemsSource="{Binding LookupChapters}"
+                    ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                    ScrollViewer.VerticalScrollBarVisibility="Auto"
+                    SelectedItem="{Binding SelectedLookupChapter, Mode=TwoWay}"
+                    Tapped="OnCompactLookupItemTapped"
+                    Tag="2"
+                    x:Name="CompactLookupChaptersList">
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel HorizontalAlignment="Center" />
+                        </ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                </ListBox>
+
+                <ListBox
+                    Classes="m3-tile"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    IsVisible="{Binding #CompactStepVerse.IsChecked}"
+                    ItemsSource="{Binding LookupVerses}"
+                    ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                    ScrollViewer.VerticalScrollBarVisibility="Auto"
+                    SelectedItem="{Binding SelectedLookupVerse, Mode=TwoWay}"
+                    x:Name="CompactLookupVersesList">
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel HorizontalAlignment="Center" />
+                        </ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                </ListBox>
+            </Panel>
+
+            <Button
+                Classes="m3-filled"
+                Click="OnLookupGoButtonClick"
+                Content="Go"
+                Grid.Row="3"
+                Height="56"
+                HorizontalAlignment="Stretch"
+                Margin="16,12,16,16"
+                x:Name="CompactLookupGoButton" />
+        </Grid>
 
     </Panel>
 </UserControl>

@@ -32,7 +32,10 @@ public static class RenderMatrix
         new("picker", w =>
         {
             w.ClickAt(HeaderPoint(w));
-            WaitFor(w, "LookupBooksList", () => w.FindByName<ListBox>("LookupBooksList") != null);
+            // Wide windows open the flyout; phone-width ones open the full-screen overlay instead.
+            WaitFor(w, "LookupBooksList or CompactLookupOverlay", () =>
+                w.FindByName<ListBox>("LookupBooksList") != null
+                || w.FindByName<Grid>("CompactLookupOverlay") is { IsVisible: true });
         }),
         new("menu", w =>
         {

@@ -417,6 +417,8 @@ public partial class MainView : UserControl
         _themeSwatchPanel  = this.FindControl<StackPanel>("ThemeSwatchPanel");
         _splitViewToggle  = this.FindControl<ToggleButton>("SplitViewToggle");
         _headerLookupButton = this.FindControl<Button>("HeaderLookupButton");
+        this.SizeChanged += (_, args) => UpdateLookupPickerMode(args.NewSize.Width);
+        UpdateLookupPickerMode(Bounds.Width);
 
         // Re-sync the checked translation RadioButton every time the Settings flyout opens —
         // by then its content (including the ItemsControl-generated per-translation radios)
@@ -1727,6 +1729,76 @@ public partial class MainView : UserControl
         }, DispatcherPriority.Loaded);
     }
 
+    // The picker flyout is a fixed three-column dialog (700dip min width). Below this view width it can't fit
+    // (phones), so the header button's flyout is detached and the full-screen CompactLookupOverlay opens instead.
+    private const double CompactLookupBreakpointDip = 720;
+
+    private Flyout? _lookupFlyout;
+
+    // Attach the flyout when wide, detach it when narrow. Button.Flyout opens itself on click, so detaching
+    // is what stops it opening; OnHeaderLookupButtonClick then shows the overlay.
+    private void UpdateLookupPickerMode(double width)
+    {
+        if (_headerLookupButton == null || width <= 0) return;
+
+        _lookupFlyout ??= _headerLookupButton.Flyout as Flyout;
+        var compact = width < CompactLookupBreakpointDip;
+        var desired = compact ? null : _lookupFlyout;
+        if (!ReferenceEquals(_headerLookupButton.Flyout, desired))
+            _headerLookupButton.Flyout = desired;
+    }
+
+    private void OnHeaderLookupButtonClick(object? sender, RoutedEventArgs e)
+    {
+        if (_headerLookupButton?.Flyout != null) return;   // wide: the flyout handles it
+        if (this.FindControl<Grid>("CompactLookupOverlay") is not { } overlay) return;
+
+        overlay.IsVisible = true;
+        SetCompactLookupStep(0);
+    }
+
+    // Shows one step (0 = book, 1 = chapter, 2 = verse) and scrolls its list to the current selection.
+    private void SetCompactLookupStep(int step)
+    {
+        var toggles = new[] { "CompactStepBook", "CompactStepChapter", "CompactStepVerse" }
+            .Select(n => this.FindControl<ToggleButton>(n)).ToArray();
+        var lists = new[] { "CompactLookupBooksList", "CompactLookupChaptersList", "CompactLookupVersesList" }
+            .Select(n => this.FindControl<ListBox>(n)).ToArray();
+
+        for (var i = 0; i < toggles.Length; i++)
+            if (toggles[i] != null) toggles[i]!.IsChecked = i == step;
+
+        // Post so the newly visible list has been laid out before scrolling it.
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (lists[step] is { SelectedItem: { } selected } list)
+                list.ScrollIntoView(selected);
+        }, DispatcherPriority.Loaded);
+    }
+
+    private void OnCompactLookupStepClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is ToggleButton { Tag: string tag } && int.TryParse(tag, out var step))
+            SetCompactLookupStep(step);
+    }
+
+    // Picking a book or chapter moves on to the next step (the list's Tag). Only a tap on an item counts, so
+    // scrolling or programmatic selection changes don't advance.
+    private void OnCompactLookupItemTapped(object? sender, TappedEventArgs e)
+    {
+        if (sender is not ListBox { Tag: string tag } || !int.TryParse(tag, out var next)) return;
+        if ((e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true) == null) return;
+        SetCompactLookupStep(next);
+    }
+
+    private void OnCompactLookupCloseClick(object? sender, RoutedEventArgs e) => HideCompactLookup();
+
+    private void HideCompactLookup()
+    {
+        if (this.FindControl<Grid>("CompactLookupOverlay") is { } overlay)
+            overlay.IsVisible = false;
+    }
+
     private async void OnLookupGoButtonClick(object? sender, RoutedEventArgs e)
     {
         if (_isApplyingLookupSelection) return;
@@ -1760,8 +1832,8 @@ public partial class MainView : UserControl
                 finally { _suppressReaderProgressSync = false; }
             }
 
-            if (_headerLookupButton?.Flyout is Flyout flyout)
-                flyout.Hide();
+            _lookupFlyout?.Hide();
+            HideCompactLookup();
         }
         finally
         {

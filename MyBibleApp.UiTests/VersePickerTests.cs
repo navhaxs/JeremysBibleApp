@@ -64,13 +64,88 @@ public class VersePickerTests
             UiTestHelpers.Settle();
             window.Screenshot("versepicker-john-3-16-selected");
 
-            var go = window.Find<Button>(b => b.Content as string == "Go");
+            var go = window.Find<Button>(b => b.IsEffectivelyVisible && b.Content as string == "Go");
             Assert.NotNull(go);
             window.Click(go!);
 
             Assert.True(UiTestHelpers.WaitUntil(() => HeaderText(window) == "John 3:16"),
                 $"header stayed '{HeaderText(window)}' after Go");
             window.Screenshot("versepicker-john-3-16");
+            window.Close();
+            await Task.CompletedTask;
+        });
+    }
+
+    [Fact]
+    public async Task VersePicker_On_Phone_Is_FullScreen_And_Steps_Book_Chapter_Verse()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            var window = UiTestHelpers.OpenMainWindow(390, 844);
+            Assert.True(WaitForDefaultChapter(window), "default chapter never loaded");
+
+            // Left part of the button: at phone width its centre runs under the neighbouring toolbar icons.
+            var header = window.FindByName<Button>("HeaderLookupButton")!;
+            var c = header.CentreIn(window);
+            window.ClickAt(new Avalonia.Point(c.X - header.Bounds.Width / 2 + 40, c.Y));
+
+            var overlay = window.FindByName<Grid>("CompactLookupOverlay")!;
+            Assert.True(overlay.IsVisible, "full-screen picker should open on a phone-width window");
+            Assert.Null(window.FindByName<ListBox>("LookupBooksList"));   // the flyout must not have opened
+            Assert.True(overlay.Bounds.Width >= 390 && overlay.Bounds.Height >= 800, $"overlay is {overlay.Bounds.Size}, not full screen");
+
+            var books = window.FindByName<ListBox>("CompactLookupBooksList")!;
+            var chapters = window.FindByName<ListBox>("CompactLookupChaptersList")!;
+            var verses = window.FindByName<ListBox>("CompactLookupVersesList")!;
+            Assert.Equal(66, books.Items.Count);
+            Assert.True(books.IsEffectivelyVisible && !chapters.IsEffectivelyVisible && !verses.IsEffectivelyVisible);
+            window.Screenshot("versepicker-phone-book");
+
+            // Tapping a book advances to chapters, tapping a chapter advances to verses.
+            // The list is virtualized and opens at the top, so pick a book that is on screen from the start.
+            Assert.True(UiTestHelpers.WaitUntil(() => books.Find<ListBoxItem>(i => i.DataContext is ScriptureLookupBook { Name: "Exodus" }) != null),
+                "Exodus should be realized in the book list");
+            window.Click(books.Find<ListBoxItem>(i => i.DataContext is ScriptureLookupBook { Name: "Exodus" })!);
+            Assert.True(chapters.IsEffectivelyVisible && !books.IsEffectivelyVisible, "tapping a book should show chapters");
+            Assert.True(UiTestHelpers.WaitUntil(() => chapters.Items.Count == 40), "Exodus should offer 40 chapters");
+            window.Screenshot("versepicker-phone-chapter");
+
+            window.Click(chapters.Find<ListBoxItem>(i => i.DataContext is int n && n == 3)!);
+            Assert.True(verses.IsEffectivelyVisible && !chapters.IsEffectivelyVisible, "tapping a chapter should show verses");
+            Assert.True(UiTestHelpers.WaitUntil(() => verses.Items.Count == 22), "Exodus 3 should offer 22 verses");
+
+            window.Click(verses.Find<ListBoxItem>(i => i.DataContext is int n && n == 16)!);
+            window.Screenshot("versepicker-phone-verse");
+
+            window.Click(window.FindByName<Button>("CompactLookupGoButton")!);
+            Assert.True(UiTestHelpers.WaitUntil(() => HeaderText(window) == "Exodus 3:16"),
+                $"header stayed '{HeaderText(window)}' after Go");
+            Assert.False(overlay.IsVisible, "picker should close after Go");
+
+            window.Close();
+            await Task.CompletedTask;
+        });
+    }
+
+    [Fact]
+    public async Task VersePicker_On_Phone_Close_Button_Dismisses_Without_Navigating()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            var window = UiTestHelpers.OpenMainWindow(390, 844);
+            Assert.True(WaitForDefaultChapter(window), "default chapter never loaded");
+            var before = HeaderText(window);
+
+            var header = window.FindByName<Button>("HeaderLookupButton")!;
+            var c = header.CentreIn(window);
+            window.ClickAt(new Avalonia.Point(c.X - header.Bounds.Width / 2 + 40, c.Y));
+            var overlay = window.FindByName<Grid>("CompactLookupOverlay")!;
+            Assert.True(overlay.IsVisible);
+
+            window.Click(window.FindByName<Button>("CompactLookupCloseButton")!);
+            Assert.False(overlay.IsVisible);
+            Assert.Equal(before, HeaderText(window));
+
             window.Close();
             await Task.CompletedTask;
         });

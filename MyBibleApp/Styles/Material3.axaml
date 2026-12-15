@@ -6,6 +6,7 @@
           m3-filled      filled button (primary)
           m3-dialog      FlyoutPresenter surface (28dp radius, container-high)
           m3-tile / m3-list   ListBox item styles for the verse picker
+          m3-step        step tab (ToggleButton) of the full-screen verse picker
         Colour roles (brushes) live in Material3Tokens.axaml (per Light/Dark theme variant).
     -->
     <!-- ── Icon button (48dp touch target, round, state layers) ─────────────── -->
@@ -127,6 +128,38 @@
         <Setter Property="Background" Value="{DynamicResource M3PrimaryBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource M3OnPrimaryBrush}" />
     </Style>
+    <!-- ── Step tab (full-screen verse picker: Book / Chapter / Verse) ──────── -->
+    <Style Selector="ToggleButton.m3-step">
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Left" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Padding" Value="14,8" />
+        <Setter Property="MinHeight" Value="56" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Foreground" Value="{DynamicResource M3OnSurfaceBrush}" />
+    </Style>
+    <Style Selector="ToggleButton.m3-step /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource M3SurfaceContainerHighestBrush}" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="16" />
+    </Style>
+    <Style Selector="ToggleButton.m3-step:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource M3OutlineVariantBrush}" />
+    </Style>
+    <Style Selector="ToggleButton.m3-step:checked, ToggleButton.m3-step:checked:pointerover">
+        <Setter Property="Foreground" Value="{DynamicResource M3OnPrimaryContainerBrush}" />
+    </Style>
+    <Style Selector="ToggleButton.m3-step:checked /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.m3-step:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource M3PrimaryContainerBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource M3OnPrimaryContainerBrush}" />
+    </Style>
+    <Style Selector="TextBlock.m3-step-label">
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="FontWeight" Value="Medium" />
+        <Setter Property="LetterSpacing" Value="0.5" />
+        <Setter Property="Opacity" Value="0.75" />
+    </Style>
+
     <Style Selector="TextBlock.m3-label">
         <Setter Property="FontSize" Value="14" />
         <Setter Property="FontWeight" Value="Medium" />

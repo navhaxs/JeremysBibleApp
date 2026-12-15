@@ -32,7 +32,7 @@ public class StateIsolationTests
             UiTestHelpers.Settle();
             first.FindByName<ListBox>("LookupVersesList")!.SelectedItem = 16;
             UiTestHelpers.Settle();
-            first.Click(first.Find<Button>(b => b.Content as string == "Go")!);
+            first.Click(first.Find<Button>(b => b.IsEffectivelyVisible && b.Content as string == "Go")!);
             Assert.True(UiTestHelpers.WaitUntil(() => HeaderText(first) == "John 3:16"));
             Assert.True(UiTestHelpers.WaitUntil(() => PersistedFiles().Any()),
                 "app never wrote any state under the test DataDir (isolation or persistence broken)");
