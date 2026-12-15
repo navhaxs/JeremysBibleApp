@@ -940,7 +940,50 @@ public partial class AppShellView : UserControl
             window.PropertyChanged += OnWindowPropertyChanged;
         }
 
+        // Android's hardware/gesture back (and any platform "back navigation") arrives here.
+        if (TopLevel.GetTopLevel(this) is { } topLevel)
+        {
+            topLevel.BackRequested -= OnBackRequested;
+            topLevel.BackRequested += OnBackRequested;
+        }
+
         ApplyFpsOverlay();
+    }
+
+    // Back dismisses the top-most transient layer instead of leaving the app. Left unhandled when nothing is
+    // open, so the platform default (close/background the app) still applies.
+    private void OnBackRequested(object? sender, RoutedEventArgs e)
+    {
+        if (TryHandleBack())
+            e.Handled = true;
+    }
+
+    private bool TryHandleBack()
+    {
+        // Top-most first (matches z-order: delete confirm 200, journals 100, reading view 25, then the panes).
+        if (_deleteConfirmOverlay is { IsVisible: true })
+        {
+            _deleteConfirmTcs?.TrySetResult(false);
+            HideDeleteConfirmOverlay();
+            return true;
+        }
+
+        if (_journalFlyoutView is { IsVisible: true })
+        {
+            CloseJournalFlyout();
+            return true;
+        }
+
+        if (_bibleReadingView is { IsVisible: true })
+        {
+            OnBibleReadingCloseRequested(null, EventArgs.Empty);
+            return true;
+        }
+
+        if (_secondaryView is { IsVisible: true } && _secondaryView.TryHandleBack())
+            return true;
+
+        return _primaryView?.TryHandleBack() ?? false;
     }
 
     private void OnWindowPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)

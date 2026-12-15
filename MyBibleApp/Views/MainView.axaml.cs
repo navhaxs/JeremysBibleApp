@@ -1799,6 +1799,18 @@ public partial class MainView : UserControl
             overlay.IsVisible = false;
     }
 
+    /// <summary>
+    /// Dismisses this view's transient full-screen UI in response to the platform back button.
+    /// Returns true if something was dismissed (the back press is consumed), false if there was nothing to close.
+    /// </summary>
+    public bool TryHandleBack()
+    {
+        if (this.FindControl<Grid>("CompactLookupOverlay") is not { IsVisible: true }) return false;
+
+        HideCompactLookup();
+        return true;
+    }
+
     private async void OnLookupGoButtonClick(object? sender, RoutedEventArgs e)
     {
         if (_isApplyingLookupSelection) return;
