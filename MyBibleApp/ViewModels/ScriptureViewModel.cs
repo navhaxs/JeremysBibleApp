@@ -194,11 +194,13 @@ public class ScriptureViewModel : ViewModelBase, IDisposable
                     // Restoring a position: keep chapter/verse, just make them valid for this book.
                     if (_selectedLookupChapter > chapterCount)
                         SelectedLookupChapter = chapterCount;
+                    ReassertChapterSelection();
                     RefreshVerses(resetToFirstVerse: false);
                     return;
                 }
 
                 SelectedLookupChapter = 1;
+                ReassertChapterSelection();
                 // The chapter setter is a no-op when the chapter was already 1, so it can't be
                 // relied on to rebuild the verse list or reset the verse — a new book must
                 // always start at verse 1 with that book's own verse count.
@@ -372,7 +374,15 @@ public class ScriptureViewModel : ViewModelBase, IDisposable
 
         if (resetToFirstVerse || _selectedLookupVerse < 1 || _selectedLookupVerse > verseCount)
             SelectedLookupVerse = 1;
+
+        // Same as ReassertChapterSelection: a replaced verse list drops the ListBox's selection.
+        this.RaisePropertyChanged(nameof(SelectedLookupVerse));
     }
+
+    // Replacing LookupChapters makes the picker's ListBox drop its selection. When the selected chapter's
+    // value didn't change (e.g. 1 -> 1 on a new book) its setter is a no-op and raises nothing, so the
+    // ListBox would stay empty even though the chapter is selected. Re-raising makes the binding re-select it.
+    private void ReassertChapterSelection() => this.RaisePropertyChanged(nameof(SelectedLookupChapter));
 
     // A restored/reader-reported verse can exceed the chapter's real verse count (stale saved
     // position, different versification); keep it inside the list the picker actually shows.

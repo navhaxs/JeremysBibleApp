@@ -108,11 +108,14 @@ public class VersePickerTests
             window.Click(books.Find<ListBoxItem>(i => i.DataContext is ScriptureLookupBook { Name: "Exodus" })!);
             Assert.True(chapters.IsEffectivelyVisible && !books.IsEffectivelyVisible, "tapping a book should show chapters");
             Assert.True(UiTestHelpers.WaitUntil(() => chapters.Items.Count == 40), "Exodus should offer 40 chapters");
+            // A new book resets the chapter to 1, which was already 1: the tile must still show as selected.
+            Assert.True(UiTestHelpers.WaitUntil(() => chapters.SelectedItem is 1), "chapter 1 tile should be highlighted for the new book");
             window.Screenshot("versepicker-phone-chapter");
 
             window.Click(chapters.Find<ListBoxItem>(i => i.DataContext is int n && n == 3)!);
             Assert.True(verses.IsEffectivelyVisible && !chapters.IsEffectivelyVisible, "tapping a chapter should show verses");
             Assert.True(UiTestHelpers.WaitUntil(() => verses.Items.Count == 22), "Exodus 3 should offer 22 verses");
+            Assert.True(UiTestHelpers.WaitUntil(() => verses.SelectedItem is 1), "verse 1 tile should be highlighted for the new chapter");
 
             window.Click(verses.Find<ListBoxItem>(i => i.DataContext is int n && n == 16)!);
             window.Screenshot("versepicker-phone-verse");
