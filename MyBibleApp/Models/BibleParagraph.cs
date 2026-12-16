@@ -8,6 +8,14 @@ public sealed record BibleParagraph(string Text, int? ChapterDropCap, int StartC
 
     public string ChapterDropCapText => ChapterDropCap?.ToString() ?? string.Empty;
 
+    // Layout engine v3+: when a chapter opens with body text there is no heading for the chapter number to sit
+    // beside, so it gets its own line above the text instead of indenting every line of the paragraph.
+    // Chapters that open with a heading (or cross-reference line) keep the number inline beside it.
+    // (Computed from existing fields, so they don't affect record equality.)
+    public bool HasStackedChapterNumber => HasChapterDropCap && IsBodyText;
+
+    public bool HasInlineChapterNumber => HasChapterDropCap && !IsBodyText;
+
     public bool HasFootnotes => Footnotes.Count > 0;
 
     public bool IsHeading { get; init; }

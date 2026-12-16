@@ -28,7 +28,9 @@ public static class InkAnchorMigrator
         // Version-specific layout migrations. Add a new case here each time
         // JournalLayout.CurrentVersion is incremented and paragraph Y-positions change.
         // Chain: fromVersion=1 → CurrentVersion=2 would apply step 1→2 here, etc.
-        // (No steps needed while CurrentVersion == 1.)
+        // No steps are needed for v1/v2 → v3: MainView keeps rendering a journal with the layout version it was
+        // saved under (frozen ParagraphTemplateLegacy + version-gated poetry), so its anchors are not stale.
+        // A coordinate migration is only needed if such a journal is ever re-laid-out under a newer engine.
         _ = fromVersion;
 
         return result;

@@ -92,6 +92,12 @@ public static class UiTestHelpers
         control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window)
         ?? throw new InvalidOperationException($"{control.GetType().Name} is not attached to the window");
 
+    /// <summary>The control's bounds in <paramref name="window"/> coordinates.</summary>
+    public static Rect RectIn(this Control control, Window window) =>
+        new(control.TranslatePoint(default, window)
+                ?? throw new InvalidOperationException($"{control.GetType().Name} '{control.Name}' is not attached to the window"),
+            control.Bounds.Size);
+
     /// <summary>Real pointer click through Avalonia input pipeline (hit-testing included), then lets the UI settle.</summary>
     public static void Click(this Window window, Control target)
     {

@@ -31,14 +31,28 @@
             <Setter Property="Margin" Value="0,0,6,6" />
         </Style>
 
+        <!--  Footnote chip in the right gutter (layout v3): 20dip so it clears the 12dip scrollbar track
+              within the 32dip phone gutter.  -->
+        <Style Selector="Button.footnote-gutter-chip">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Width" Value="20" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="MinHeight" Value="22" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+
         <Style Selector="ListBox#ParagraphList">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Focusable" Value="False" />
             <Setter Property="IsTabStop" Value="False" />
-            <!--  Left=24 base reading margin; Right is overwritten responsively in code-behind
-                  (see MainView.UpdateResponsiveRightMargin) — 64 here is just the wide-viewport default.  -->
-            <Setter Property="Padding" Value="24,0,64,80" />
+            <!--  Left=24 base reading margin. Right is set in code-behind (MainView.UpdateResponsiveRightMargin):
+                  0 for layout v3, where the gutter is a column inside each paragraph; the responsive
+                  64/32 only for the frozen legacy layout.  -->
+            <Setter Property="Padding" Value="24,0,0,80" />
 
             <Style.Resources>
                 <SolidColorBrush Color="Transparent" x:Key="ListBoxItemBackgroundPressed" />
@@ -204,6 +218,189 @@
         </Style>
 
     </UserControl.Styles>
+
+    <UserControl.Resources>
+        <!--  Width of the paragraph right gutter in the v3 layout; kept current by MainView.UpdateResponsiveRightMargin.  -->
+        <GridLength x:Key="ParagraphGutterWidth">64</GridLength>
+        <!--
+            Paragraph templates, one per layout engine generation. MainView.ApplyParagraphTemplateForLayout picks
+            by the active layout version (journals keep the layout they were drawn on; no journal = newest).
+
+            ParagraphTemplateLegacy is FROZEN: it is exactly what layout engine v1/v2 rendered, and existing
+            journals' ink anchors depend on it. Never edit it; change ParagraphTemplateV3 (or add a new
+            generation and bump JournalLayout.CurrentVersion) instead.
+        -->
+        <DataTemplate x:DataType="model:BibleParagraph" x:Key="ParagraphTemplateLegacy">
+            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto">
+                <!--  Top spacer — only visible before a chapter drop cap  -->
+                <Border
+                    Grid.Column="0"
+                    Grid.ColumnSpan="2"
+                    Grid.Row="0"
+                    Height="32"
+                    IsVisible="{Binding HasChapterDropCap}" />
+                <Grid
+                    ColumnDefinitions="Auto,*,Auto"
+                    Grid.Column="0"
+                    Grid.ColumnSpan="2"
+                    Grid.Row="1"
+                    Margin="{Binding EffectivePoetryLevel, Converter={x:Static conv:BibleConverters.PoetryParagraphMargin}}"
+                    RowDefinitions="Auto">
+                    <TextBlock
+                        FontSize="44"
+                        FontWeight="Bold"
+                        Grid.Column="0"
+                        IsVisible="{Binding HasChapterDropCap}"
+                        Margin="0,-6,10,0"
+                        Text="{Binding ChapterDropCapText}"
+                        VerticalAlignment="Top" />
+                    <controls:LongPressSelectableTextBlock
+                        FontSize="19"
+                        Grid.Column="1"
+                        Grid.Row="0"
+                        IsVisible="{Binding IsBodyText}"
+                        LineHeight="30"
+                        Text="{Binding Text}"
+                        TextWrapping="Wrap" />
+
+                    <controls:LongPressSelectableTextBlock
+                        FontSize="19"
+                        FontWeight="Bold"
+                        Grid.Column="1"
+                        Grid.Row="0"
+                        IsVisible="{Binding IsHeading}"
+                        LineHeight="30"
+                        Text="{Binding Text}"
+                        TextWrapping="Wrap" />
+
+                    <controls:CrossReferenceBlock
+                        Grid.Column="1"
+                        Grid.Row="0"
+                        IsVisible="{Binding IsParallelReference}"
+                        Margin="0,0,0,4"
+                        Text="{Binding Text}" />
+
+                    <ItemsControl
+                        Grid.Column="2"
+                        Grid.Row="0"
+                        IsVisible="{Binding HasFootnotes}"
+                        ItemsSource="{Binding Footnotes}"
+                        Margin="4,0,0,0"
+                        VerticalAlignment="Bottom">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Orientation="Horizontal" Spacing="2" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="model:BibleFootnote">
+                                <Button
+                                    Classes="footnote-chip"
+                                    Click="OnFootnoteButtonClick"
+                                    Content="{Binding Marker}" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Grid>
+            </Grid>
+        </DataTemplate>
+
+        <!--
+            Layout engine v3 (current). Two differences from legacy:
+              * A chapter that opens with body text gets its number on its own line, instead of an inline drop cap
+                that indented every line of that paragraph (chapters opening with a heading keep it inline).
+              * Footnote chips sit in the right gutter (the ListBox's right padding, outside the text column)
+                instead of taking a column of the paragraph's width.
+        -->
+        <DataTemplate x:DataType="model:BibleParagraph" x:Key="ParagraphTemplateV3">
+            <!--  The right gutter is a real column of the item (same width the list's right padding has in the
+                  legacy layout, see MainView.UpdateResponsiveRightMargin), so the text column is unchanged and
+                  chips in it are hit-testable (Avalonia skips children outside their parent's bounds).  -->
+            <Grid RowDefinitions="Auto,Auto,Auto">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="{DynamicResource ParagraphGutterWidth}" />
+                </Grid.ColumnDefinitions>
+                <!--  Top spacer — only visible before a chapter number  -->
+                <Border
+                    Grid.Row="0"
+                    Height="32"
+                    IsVisible="{Binding HasChapterDropCap}" />
+                <!--  Chapter number on its own line (chapter opens with body text)  -->
+                <TextBlock
+                    FontSize="44"
+                    FontWeight="Bold"
+                    Grid.Row="1"
+                    IsVisible="{Binding HasStackedChapterNumber}"
+                    Margin="0,-6,0,0"
+                    Text="{Binding ChapterDropCapText}" />
+                <Grid
+                    ColumnDefinitions="Auto,*"
+                    Grid.Row="2"
+                    Margin="{Binding EffectivePoetryLevel, Converter={x:Static conv:BibleConverters.PoetryParagraphMargin}}"
+                    RowDefinitions="Auto">
+                    <!--  Inline chapter number beside a heading / cross-reference line  -->
+                    <TextBlock
+                        FontSize="44"
+                        FontWeight="Bold"
+                        Grid.Column="0"
+                        IsVisible="{Binding HasInlineChapterNumber}"
+                        Margin="0,-6,10,0"
+                        Text="{Binding ChapterDropCapText}"
+                        VerticalAlignment="Top" />
+                    <controls:LongPressSelectableTextBlock
+                        FontSize="19"
+                        Grid.Column="1"
+                        Grid.Row="0"
+                        IsVisible="{Binding IsBodyText}"
+                        LineHeight="30"
+                        Text="{Binding Text}"
+                        TextWrapping="Wrap" />
+
+                    <controls:LongPressSelectableTextBlock
+                        FontSize="19"
+                        FontWeight="Bold"
+                        Grid.Column="1"
+                        Grid.Row="0"
+                        IsVisible="{Binding IsHeading}"
+                        LineHeight="30"
+                        Text="{Binding Text}"
+                        TextWrapping="Wrap" />
+
+                    <controls:CrossReferenceBlock
+                        Grid.Column="1"
+                        Grid.Row="0"
+                        IsVisible="{Binding IsParallelReference}"
+                        Margin="0,0,0,4"
+                        Text="{Binding Text}" />
+
+                </Grid>
+                <!--  Footnote chips, stacked in the gutter column, level with the bottom of the text.  -->
+                <ItemsControl
+                    Grid.Column="1"
+                    Grid.Row="2"
+                    HorizontalAlignment="Left"
+                    IsVisible="{Binding HasFootnotes}"
+                    ItemsSource="{Binding Footnotes}"
+                    Margin="{Binding EffectivePoetryLevel, Converter={x:Static conv:BibleConverters.PoetryParagraphBottomMargin}}"
+                    VerticalAlignment="Bottom">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Vertical" Spacing="4" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="model:BibleFootnote">
+                            <Button
+                                Classes="footnote-gutter-chip"
+                                Click="OnFootnoteButtonClick"
+                                Content="{Binding Marker}" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </Grid>
+        </DataTemplate>
+    </UserControl.Resources>
 
     <!--<Design.DataContext>
     <vm:ScriptureViewModel />
@@ -666,6 +863,7 @@
                 <ListBox
                     Background="Transparent"
                     Grid.Row="0"
+                    ItemTemplate="{StaticResource ParagraphTemplateV3}"
                     Name="ParagraphList"
                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                     ScrollViewer.VerticalScrollBarVisibility="Hidden"
@@ -682,82 +880,6 @@
                             <controls:VirtualScrollPanel />
                         </ItemsPanelTemplate>
                     </ListBox.ItemsPanel>
-                    <ListBox.ItemTemplate>
-                        <DataTemplate x:DataType="model:BibleParagraph">
-                            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto">
-                                <!--  Top spacer — only visible before a chapter drop cap  -->
-                                <Border
-                                    Grid.Column="0"
-                                    Grid.ColumnSpan="2"
-                                    Grid.Row="0"
-                                    Height="32"
-                                    IsVisible="{Binding HasChapterDropCap}" />
-                                <Grid
-                                    ColumnDefinitions="Auto,*,Auto"
-                                    Grid.Column="0"
-                                    Grid.ColumnSpan="2"
-                                    Grid.Row="1"
-                                    Margin="{Binding EffectivePoetryLevel, Converter={x:Static conv:BibleConverters.PoetryParagraphMargin}}"
-                                    RowDefinitions="Auto">
-                                    <TextBlock
-                                        FontSize="44"
-                                        FontWeight="Bold"
-                                        Grid.Column="0"
-                                        IsVisible="{Binding HasChapterDropCap}"
-                                        Margin="0,-6,10,0"
-                                        Text="{Binding ChapterDropCapText}"
-                                        VerticalAlignment="Top" />
-                                    <controls:LongPressSelectableTextBlock
-                                        FontSize="19"
-                                        Grid.Column="1"
-                                        Grid.Row="0"
-                                        IsVisible="{Binding IsBodyText}"
-                                        LineHeight="30"
-                                        Text="{Binding Text}"
-                                        TextWrapping="Wrap" />
-
-                                    <controls:LongPressSelectableTextBlock
-                                        FontSize="19"
-                                        FontWeight="Bold"
-                                        Grid.Column="1"
-                                        Grid.Row="0"
-                                        IsVisible="{Binding IsHeading}"
-                                        LineHeight="30"
-                                        Text="{Binding Text}"
-                                        TextWrapping="Wrap" />
-
-                                    <controls:CrossReferenceBlock
-                                        Grid.Column="1"
-                                        Grid.Row="0"
-                                        IsVisible="{Binding IsParallelReference}"
-                                        Margin="0,0,0,4"
-                                        Text="{Binding Text}" />
-
-                                    <ItemsControl
-                                        Grid.Column="2"
-                                        Grid.Row="0"
-                                        IsVisible="{Binding HasFootnotes}"
-                                        ItemsSource="{Binding Footnotes}"
-                                        Margin="4,0,0,0"
-                                        VerticalAlignment="Bottom">
-                                        <ItemsControl.ItemsPanel>
-                                            <ItemsPanelTemplate>
-                                                <StackPanel Orientation="Horizontal" Spacing="2" />
-                                            </ItemsPanelTemplate>
-                                        </ItemsControl.ItemsPanel>
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate x:DataType="model:BibleFootnote">
-                                                <Button
-                                                    Classes="footnote-chip"
-                                                    Click="OnFootnoteButtonClick"
-                                                    Content="{Binding Marker}" />
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </Grid>
-                            </Grid>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
                 </ListBox>
 
                 <!--

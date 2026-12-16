@@ -411,6 +411,8 @@ public partial class MainView : UserControl
                 Controls.CrossReferenceBlock.ReferenceClickedEvent,
                 OnCrossReferenceClicked);
             this.AddHandler(KeyDownEvent, OnReaderKeyDown, RoutingStrategies.Tunnel);
+            // A journal layout may have been set before the list existed.
+            ApplyParagraphTemplateForLayout();
         }
         _annotationToggle = this.FindControl<ToggleButton>("AnnotationToggle");
         _appMenuButton    = this.FindControl<Button>("AppMenuButton");
@@ -2241,6 +2243,28 @@ public partial class MainView : UserControl
         {
             _isAdjustingWindow = false;
         }
+    }
+
+    // XAML defaults the list to ParagraphTemplateV3, which is what a fresh (no-journal) view uses.
+    private bool _legacyParagraphTemplateActive;
+
+    // Layout engine v3 changed how paragraphs are laid out (chapter number on its own line, footnote chips in the
+    // gutter). A journal saved under v1/v2 keeps rendering with the frozen legacy template so its ink anchors
+    // stay exactly where they were drawn; everything else (no journal, new journals) gets v3.
+    private void ApplyParagraphTemplateForLayout()
+    {
+        if (_paragraphList == null) return;
+
+        var legacy = _activeLayoutEngineVersion < 3;
+        if (legacy == _legacyParagraphTemplateActive) return;
+
+        var key = legacy ? "ParagraphTemplateLegacy" : "ParagraphTemplateV3";
+        if (!this.TryFindResource(key, out var resource) || resource is not Avalonia.Controls.Templates.IDataTemplate template)
+            return;
+
+        _paragraphList.ItemTemplate = template;
+        _legacyParagraphTemplateActive = legacy;
+        UpdateResponsiveRightMargin(); // the right margin moves between list padding (legacy) and the item gutter (v3)
     }
 
     // Applies layout-version-dependent display flags before adding to _windowedItems.
@@ -4244,6 +4268,7 @@ public partial class MainView : UserControl
         _activeLayoutEngineVersion = layout?.LayoutEngineVersion is > 0
             ? layout.LayoutEngineVersion
             : JournalLayout.CurrentVersion;
+        ApplyParagraphTemplateForLayout();
 
         // Refresh EffectivePoetryLevel on all displayed paragraphs when the layout version changes.
         for (var i = 0; i < _windowedItems.Count; i++)
@@ -4343,8 +4368,11 @@ public partial class MainView : UserControl
 
         var rightMargin = viewportWidth < NarrowViewportBreakpointDip ? NarrowRightMarginDip : WideRightMarginDip;
 
+        // Layout v3 draws the right margin as a gutter column inside each paragraph (so footnote chips can live in
+        // it); the legacy layout still takes it from the list's padding. The text column is identical either way.
         var padding = _paragraphList.Padding;
-        _paragraphList.Padding = new Thickness(padding.Left, padding.Top, rightMargin, padding.Bottom);
+        _paragraphList.Padding = new Thickness(padding.Left, padding.Top, _legacyParagraphTemplateActive ? rightMargin : 0, padding.Bottom);
+        Resources["ParagraphGutterWidth"] = new GridLength(rightMargin);
 
         if (_rightMarginTouchZone != null)
             _rightMarginTouchZone.Width = rightMargin;

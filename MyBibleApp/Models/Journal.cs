@@ -36,8 +36,13 @@ public sealed class JournalLayout
     // (font metrics, column width, USX parsing, scroll virtualisation logic, etc.).
     // A mismatch between stored value and CurrentVersion means AnchorContentTop values
     // on existing strokes may be stale. 0 = legacy journals created before versioning (treated as 1).
+    //
+    // History: 2 = compact poetry layout. 3 = chapter number on its own line when a chapter opens with body
+    // text, and footnote chips moved to the right gutter. Older journals are NOT migrated: MainView keeps
+    // rendering them with the layout they were drawn on (poetry gating by version, frozen
+    // ParagraphTemplateLegacy), so their AnchorContentTop values stay valid.
     public int LayoutEngineVersion { get; init; } = 1;
-    public const int CurrentVersion = 2;
+    public const int CurrentVersion = 3;
 
     [JsonIgnore]
     public double TotalWidthDip => LeftMarginDip + TextColumnWidthDip + RightMarginDip;

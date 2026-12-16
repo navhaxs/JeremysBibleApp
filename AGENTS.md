@@ -66,7 +66,9 @@ Pen annotation strokes are anchored to paragraph Y-positions via `AnchorContentT
 
 `LayoutEngineVersion` is an `int` on `JournalLayout` (persisted in journal data files). Increment it whenever any of the above changes. On load, a version mismatch between the stored value and the current engine version is a signal that anchor positions may be stale; display a warning or apply a migration if feasible. Never silently discard strokes.
 
-Current version: **1** (set this explicitly on `JournalLayout` when creating or resaving a journal).
+Current version: **3** (set this explicitly on `JournalLayout` when creating or resaving a journal). History: 2 = compact poetry layout; 3 = a chapter that opens with body text shows its number on its own line (headings keep it inline), and footnote chips move from a per-paragraph column into the right gutter.
+
+**Preferred way to evolve the layout: gate by version instead of migrating coordinates.** Journals keep rendering with the layout they were drawn on, so their anchors never go stale. Poetry is gated by `BibleParagraph.EffectivePoetryLevel` (set in `MainView.PrepareForDisplay`/`SetJournalLayout`). The v3 changes are gated by paragraph template: `MainView.axaml` has `ParagraphTemplateLegacy` (**frozen, exactly the v1/v2 layout — never edit it**) and `ParagraphTemplateV3`, switched by `MainView.ApplyParagraphTemplateForLayout` from `_activeLayoutEngineVersion` (no journal active = `CurrentVersion`). Legacy takes the right margin from the list's padding; v3 draws it as a gutter column inside each paragraph (so chips there are hit-testable — Avalonia doesn't hit-test children outside their parent's bounds), and the text column is identical in both. `ParagraphLayoutTests` asserts this. For the next change, add a new template/flag the same way rather than editing V3 in place once journals exist at v3.
 
 ### Migrator architecture (`InkAnchorMigrator`)
 
@@ -74,7 +76,7 @@ Two distinct migration layers run at stroke-load time (`LoadJournalStrokes` + `R
 
 **Layer 1 — Format migration (`MigrateGlobalAnchors`):** Converts legacy strokes where `AnchorChapter == 0`. Old strokes stored `AnchorParagraphIndex` as a *global* index across all paragraphs in the loaded book. Windowed scrolling broke this — only one chapter's paragraphs are in memory at a time. Migration looks up `allParagraphs[globalIdx]`, resolves to `(chapter, localIndex)` via `_paragraphChapterInfo`, and rewrites the stroke. Strokes with `AnchorChapter > 0` pass through with zero allocation. Runs regardless of layout engine version.
 
-**Layer 2 — Layout engine version migration (version-dispatch block in `Migrate`):** Infrastructure for adjusting `AnchorContentTop` values when the layout engine changes between the version a journal was created under and the current version. Currently a no-op (`CurrentVersion == 1`). When `CurrentVersion` is bumped to N, add a `if (fromVersion < N) result = MigrateV{N-1}ToV{N}(result, ...)` step here.
+**Layer 2 — Layout engine version migration (version-dispatch block in `Migrate`):** Infrastructure for adjusting `AnchorContentTop` values when the layout engine changes between the version a journal was created under and the current version. Currently a no-op: v1/v2 → v3 needs no coordinate migration because those journals keep rendering the layout they were drawn on (see above). When `CurrentVersion` is bumped to N, add a `if (fromVersion < N) result = MigrateV{N-1}ToV{N}(result, ...)` step here.
 
 **Key distinction:** Layer 1 is a one-time storage schema fix. Layer 2 is a coordinate correction. A stroke can need both: old format *and* created under an older layout engine.
 
