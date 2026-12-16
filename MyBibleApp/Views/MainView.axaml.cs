@@ -247,7 +247,7 @@ public partial class MainView : UserControl
     // still sends no moves, and a second contact must not steal the pan from it.
     private static readonly TimeSpan PanOwnerStaleAfter = TimeSpan.FromMilliseconds(3000);
     // Teleport guard: a single move event that jumps more than this far AND implies a speed far
-    // above any real finger flick (InertiaMaxLaunchPxPerSec is 6000) is a contact-centroid jump
+    // above any real finger flick (FlingTuning.MaxVelocity is 5000) is a contact-centroid jump
     // (palm landing/lifting), not a gesture. Normal fast flicks are ~80px/event at 60-120Hz and
     // never come close, so intentional quick scrolling is unaffected.
     private const double PanTeleportMinDeltaDip = 300;
@@ -261,9 +261,16 @@ public partial class MainView : UserControl
     private Point _panStartPosition;
     private enum PanAxis { Undecided, Vertical, Horizontal }
     private PanAxis _touchPanAxis;
-    private readonly List<(double Y, long Ticks)> _touchVelocitySamples = [];
-    private DispatcherTimer? _inertiaTimer;
-    private double _inertiaVelocity;
+    // Release-velocity estimation and the fling it launches. See FlingPhysics / TouchVelocityTracker.
+    private readonly TouchVelocityTracker _touchVelocity = new();
+    // Whether this gesture's samples use the OS event timestamps (accurate) or the wall clock (fallback when the
+    // platform's timestamps are missing or on an unrelated clock). Decided once at press, never mixed mid-gesture.
+    private bool _touchUseEventTime;
+    private long _lastVelocitySampleMs;
+    private Fling? _fling;
+    private bool _flingFrameQueued;
+    private long _flingLastTimestamp;
+    private int _flingFrameCount;
     private Border? _leftMarginTouchZone;
     private Border? _rightMarginTouchZone;
     private bool _suppressReaderProgressSync;
@@ -996,7 +1003,7 @@ public partial class MainView : UserControl
         // Every ScrollChanged, unconditionally — console-only (bypasses DbgLog's bounded
         // in-app collections, which would overflow fast at this frequency). Deliberately
         // redundant with the inertia-tick log during a coast: if Offset writes from
-        // OnInertiaTick don't show up here in lockstep, that itself is a finding (would mean
+        // OnFlingFrame don't show up here in lockstep, that itself is a finding (would mean
         // something other than our inertia is driving the scroll, or ScrollChanged is being
         // suppressed/delayed relative to the Offset write that caused it).
         if (EnableScrollDebugLogging)
@@ -2706,7 +2713,7 @@ public partial class MainView : UserControl
     /// </summary>
     private void TryStartIdlePreload()
     {
-        if (_isTouchPanning || _isMouseDragging || _inertiaTimer?.IsEnabled == true) return;
+        if (_isTouchPanning || _isMouseDragging || IsFlinging) return;
         if (_idlePreloadTimer?.IsEnabled == true) return;
 
         _idlePreloadTimer ??= new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
@@ -2717,7 +2724,7 @@ public partial class MainView : UserControl
 
     private void OnIdlePreloadTimerTick(object? sender, EventArgs e)
     {
-        if (_isTouchPanning || _isMouseDragging || _inertiaTimer?.IsEnabled == true || _isAdjustingWindow)
+        if (_isTouchPanning || _isMouseDragging || IsFlinging || _isAdjustingWindow)
         {
             _idlePreloadTimer!.Stop();
             return;
@@ -2778,12 +2785,16 @@ public partial class MainView : UserControl
     /// True while a momentum coast is running AND the viewport is still comfortably inside the
     /// realized content, meaning chapter loading can safely wait until the coast finishes.
     ///
-    /// Why this is safe: inertia decays with a ~130ms time constant, so a coast travels roughly
-    /// v0 × 0.13 — only ~260-390px at the velocities actually observed on device. The realized
-    /// window is several thousand px, so a coast cannot outrun the buffer. Meanwhile each chapter
-    /// add/remove costs a full layout pass measured at 150-720ms, which blows straight past
-    /// OnInertiaTick's stale-coast bailout and visibly cuts the fling short. Deferring trades a
-    /// slightly later load for a coast that actually finishes.
+    /// Why defer: each chapter add/remove costs a full layout pass measured at 150-720ms. That
+    /// stalls the frames driving the fling, so the coast hitches (see FlingMaxStepMs: the fling
+    /// clock pauses through a stall rather than jumping or aborting, but it is still a visible
+    /// hitch). Deferring trades a slightly later load for a smooth coast.
+    ///
+    /// Unlike the old exponential coast (~260-390px), a hard flick now travels thousands of px
+    /// (see FlingPhysics), so a coast CAN outrun the realized window. That is what the
+    /// near-edge escape below is for: once the viewport is within half a screen of the edge of
+    /// realized content, loading proceeds mid-coast (accepting the hitch) because blank spacer
+    /// is worse than a stutter.
     ///
     /// The urgency escape below deliberately uses Extent.Height - _bottomSpacerHeight rather
     /// than raw Extent.Height: the latter includes the virtual spacer, so it describes the whole
@@ -2791,7 +2802,7 @@ public partial class MainView : UserControl
     /// </summary>
     private bool ShouldDeferWindowWorkForCoast()
     {
-        if (_inertiaTimer?.IsEnabled != true) return false;
+        if (!IsFlinging) return false;
         if (_paragraphScrollViewer == null) return false;
 
         var vpHeight = _paragraphScrollViewer.Viewport.Height;
@@ -3684,8 +3695,8 @@ public partial class MainView : UserControl
     {
         MarginLog($"Pressed type={e.Pointer.Type} inkGrid={_inkAreaGrid != null} sv={_paragraphScrollViewer != null}");
 
-        // Any pointer press stops custom inertia — mirrors native recognizer behavior.
-        StopInertia();
+        // Any pointer press stops the fling — mirrors native recognizer behavior.
+        StopFling();
 
         if (e.Pointer.Type != PointerType.Touch) return;
         if (_inkAreaGrid == null) return;
@@ -3729,7 +3740,7 @@ public partial class MainView : UserControl
                 _isPressedOnTrack = true;
                 _dragStartY = trackPt.Y;
                 _scrollbarHideCts?.Cancel();
-                _touchVelocitySamples.Clear();
+                _touchVelocity.Reset();
                 e.Pointer.Capture(_inkAreaGrid);
                 e.Handled = true;
                 return;
@@ -3766,9 +3777,8 @@ public partial class MainView : UserControl
         }
 
         MarginLog($"ACTIVATE pan inTextBody={pos.X >= textLeft && pos.X <= textRight}");
-        StopInertia();
-        _touchVelocitySamples.Clear();
-        _touchVelocitySamples.Add((pos.Y, DateTime.UtcNow.Ticks));
+        StopFling();
+        BeginVelocityTracking(e);
 
         _isTouchPanning = true;
         _panPointerId = e.Pointer.Id;
@@ -3823,7 +3833,7 @@ public partial class MainView : UserControl
 
         MarginLog($"PROMOTE rejected contact pointerId={e.Pointer.Id} dist={dist:F0} in {elapsedMs}ms");
         _rejectedPalmPointerId = null;
-        StopInertia();
+        StopFling();
         var p = GetStablePanPosition(e);
         _isTouchPanning = true;
         _panPointerId = e.Pointer.Id;
@@ -3832,8 +3842,7 @@ public partial class MainView : UserControl
         _lastTouchPosition = p;
         _panStartPosition = p;
         _touchSettleUntilUtc = null;
-        _touchVelocitySamples.Clear();
-        _touchVelocitySamples.Add((pos.Y, DateTime.UtcNow.Ticks));
+        BeginVelocityTracking(e);
         e.Pointer.Capture(_inkAreaGrid);
         return true;
     }
@@ -3917,7 +3926,7 @@ public partial class MainView : UserControl
             MarginLog($"REJECT teleport jump={jump:F0}px dt={eventDtMs}ms");
             _lastTouchPosition = currentPos;
             _panStartPosition = currentPos;
-            _touchVelocitySamples.Clear();
+            _touchVelocity.Reset();
             e.Handled = true;
             return;
         }
@@ -3959,9 +3968,7 @@ public partial class MainView : UserControl
             _paragraphScrollViewer.Offset = new Vector(_paragraphScrollViewer.Offset.X, newY);
         }
 
-        _touchVelocitySamples.Add((currentPos.Y, DateTime.UtcNow.Ticks));
-        if (_touchVelocitySamples.Count > 5)
-            _touchVelocitySamples.RemoveAt(0);
+        RecordVelocitySamples(e, currentPos.Y);
 
         _lastTouchPosition = currentPos;
         e.Handled = true;
@@ -4006,158 +4013,171 @@ public partial class MainView : UserControl
         if (_touchPanAxis != PanAxis.Undecided)
             e.Handled = true;
 
-        StartInertiaFromSamples();
+        StartFlingFromRelease(e);
 
-        // Catch up any trim that was deferred while panning — harmless no-op if inertia just
+        // Catch up any trim that was deferred while panning — harmless no-op if a fling just
         // started instead (ShouldDeferWindowWorkForCoast defers it again until the coast ends).
         ScheduleWindowBoundsCheck();
     }
 
-    private long _lastInertiaTickTicks;
-    private int _inertiaTickCount;
+    // ── Fling (momentum scroll) ──────────────────────────────────────────────
+    //
+    // Physics lives in FlingPhysics/Fling (Android's spline fling: distance grows ~v^1.74, so a hard flick
+    // travels many screens while a gentle one barely coasts) and velocity estimation in TouchVelocityTracker
+    // (quadratic fit over the last ~100ms of OS-timestamped samples). This is only the glue: collect samples,
+    // launch on release, step the animation once per rendered frame, and cooperate with chapter windowing.
 
-    // Friction expressed as a per-nominal-frame decay rate at NominalFrameMs, but always
-    // applied scaled by the REAL elapsed time since the last tick (see OnInertiaTick) — not
-    // once per tick-event regardless of how long that tick actually took. The latter was the
-    // root cause of a real bug: when chapter-load layout work starved the DispatcherTimer for
-    // seconds at a time, velocity still only decayed by this fixed per-event factor, so the
-    // same fixed number of logical decay-steps to reach the stop threshold stretched over an
-    // unbounded amount of real time while still covering the same total distance — a coast
-    // that should settle in under a second instead visibly continued for 10+ seconds.
-    private const double InertiaFrictionPerNominalFrame = 0.88;
-    private const double InertiaNominalFrameMs = 16.0;
-    private const double InertiaStartThresholdPxPerSec = 60.0;  // was <1.0 px/tick @ nominal 60fps
-    private const double InertiaStopThresholdPxPerSec = 30.0;   // was <0.5 px/tick @ nominal 60fps
+    private static readonly FlingTuning FlingSettings = FlingTuning.Default;
 
-    // If a tick arrives later than this, the UI thread was starved for long enough that the
-    // coast has no meaningful continuation — resuming it now would feel like an unrelated
-    // sudden jump, not a smooth deceleration. Abandon instead of applying stale velocity.
-    private const long InertiaMaxRealisticTickGapMs = 200;
+    // A frame arriving later than this was starved by layout work (adding a chapter costs 150-720ms). The fling's
+    // clock advances by at most this much per frame, so the coast pauses through the stall and then resumes
+    // smoothly, instead of jumping ahead by a whole stall's worth of distance or being cut short.
+    private const double FlingMaxStepMs = 50;
 
-    // Samples older than this (relative to the newest one) are discarded before computing a
-    // launch velocity. _touchVelocitySamples is capped by COUNT, never by age, so a stalled UI
-    // thread can leave five samples spanning hundreds of ms — device logs showed a launch
-    // computed over a 488ms window, which describes an old average rather than the velocity at
-    // the moment of release. Age-filtering also makes press-drag-hold-release correctly produce
-    // no fling, instead of flinging from whatever stale samples the pause left behind.
-    private const double InertiaSampleMaxAgeMs = 120;
+    // A UI thread starved for longer than this means the user's attention has moved on: drop the coast.
+    private const double FlingAbandonAfterMs = 1500;
 
-    // Need at least two intervals, so one anomalous interval cannot decide the launch alone.
-    private const int InertiaMinSamples = 3;
+    private bool IsFlinging => _fling != null;
 
-    // Sanity ceiling. A post-stall ScrollChanged can deliver a large delta over a tiny dt; the
-    // logged worst case was a 10758px/s launch from 2 samples 27ms apart.
-    private const double InertiaMaxLaunchPxPerSec = 6000.0;
-
-    private void StartInertiaFromSamples()
+    private void BeginVelocityTracking(PointerEventArgs e)
     {
-        if (_paragraphScrollViewer == null) return;
-        if (_touchVelocitySamples.Count < InertiaMinSamples) return;
+        // Use the OS event time only if it is on the same clock as ours; otherwise fall back to the wall clock
+        // for the whole gesture (never mix the two within one gesture).
+        _touchUseEventTime = e.Timestamp != 0 && Math.Abs((long)e.Timestamp - Environment.TickCount64) < 5000;
+        _touchVelocity.Reset();
+        _lastVelocitySampleMs = PointerTimeMs(e);
+        _touchVelocity.Add(_lastVelocitySampleMs, GetStablePanPosition(e).Y);
+    }
 
-        // Drop stale samples.
-        var newestTicks = _touchVelocitySamples[^1].Ticks;
-        var maxAgeTicks = (long)(InertiaSampleMaxAgeMs * TimeSpan.TicksPerMillisecond);
-        var startIdx = _touchVelocitySamples.Count;
-        for (var i = 0; i < _touchVelocitySamples.Count; i++)
+    private long PointerTimeMs(PointerEventArgs e) =>
+        _touchUseEventTime ? (long)e.Timestamp : Environment.TickCount64;
+
+    private void RecordVelocitySamples(PointerEventArgs e, double currentY)
+    {
+        var nowMs = PointerTimeMs(e);
+
+        if (_touchUseEventTime && _contentHScrollContainer != null && nowMs > _lastVelocitySampleMs)
         {
-            if (newestTicks - _touchVelocitySamples[i].Ticks <= maxAgeTicks)
+            // Every position the OS reported since the last event. Avalonia gives these points no timestamps of
+            // their own, but touch samples arrive at a steady rate, so spreading them evenly across the interval
+            // between the two OS event times is accurate, and stops a late handler (busy UI thread) from
+            // squashing several moves into one long, misleading interval.
+            var points = e.GetIntermediatePoints(_contentHScrollContainer);
+            var n = points.Count;
+            for (var i = 0; i < n - 1; i++)
             {
-                startIdx = i;
-                break;
+                var t = _lastVelocitySampleMs + (nowMs - _lastVelocitySampleMs) * (i + 1) / n;
+                _touchVelocity.Add(t, points[i].Position.Y);
             }
         }
 
-        if (_touchVelocitySamples.Count - startIdx < InertiaMinSamples) return;
-
-        // Median of per-interval velocities, not endpoint-to-endpoint: a single outlier interval
-        // (large delta over a tiny dt, right after a stall) skews an endpoint calculation
-        // arbitrarily, whereas a median discards it.
-        var velocities = new List<double>(_touchVelocitySamples.Count - startIdx - 1);
-        for (var i = startIdx; i < _touchVelocitySamples.Count - 1; i++)
-        {
-            var older = _touchVelocitySamples[i];
-            var newer = _touchVelocitySamples[i + 1];
-            var dt = (newer.Ticks - older.Ticks) / (double)TimeSpan.TicksPerSecond;
-            if (dt <= 0) continue;
-            velocities.Add((older.Y - newer.Y) / dt);   // positive = scrolling down
-        }
-
-        if (velocities.Count == 0) return;
-
-        velocities.Sort();
-        var mid = velocities.Count / 2;
-        var median = velocities.Count % 2 == 1
-            ? velocities[mid]
-            : (velocities[mid - 1] + velocities[mid]) / 2.0;
-
-        _inertiaVelocity = Math.Clamp(median, -InertiaMaxLaunchPxPerSec, InertiaMaxLaunchPxPerSec);
-
-        if (Math.Abs(_inertiaVelocity) < InertiaStartThresholdPxPerSec) return;
-
-        var spanMs = (newestTicks - _touchVelocitySamples[startIdx].Ticks) / (double)TimeSpan.TicksPerMillisecond;
-        if (EnableScrollDebugLogging)
-            Console.WriteLine($"[{ScrollLogTag}] inertia START v0={_inertiaVelocity:F0}px/s " +
-                $"(median of {velocities.Count} intervals, {_touchVelocitySamples.Count - startIdx} of " +
-                $"{_touchVelocitySamples.Count} samples over {spanMs:F0}ms)");
-        _lastInertiaTickTicks = Environment.TickCount64;
-        _inertiaTickCount = 0;
-
-        _inertiaTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
-        _inertiaTimer.Tick += OnInertiaTick;
-        _inertiaTimer.Start();
+        _touchVelocity.Add(nowMs, currentY);
+        _lastVelocitySampleMs = nowMs;
     }
 
-    private void OnInertiaTick(object? sender, EventArgs e)
+    private void StartFlingFromRelease(PointerEventArgs e)
     {
-        if (_paragraphScrollViewer == null) { StopInertia(); return; }
-
-        var now = Environment.TickCount64;
-        var realDeltaMs = now - _lastInertiaTickTicks;
-        _lastInertiaTickTicks = now;
-        _inertiaTickCount++;
-
-        if (realDeltaMs > InertiaMaxRealisticTickGapMs)
+        // Only a vertical pan flings vertically: a horizontal pan always has some incidental vertical wobble.
+        if (_touchPanAxis != PanAxis.Vertical)
         {
-            if (EnableScrollDebugLogging)
-                Console.WriteLine($"[{ScrollLogTag}] inertia ABANDONED tick#{_inertiaTickCount} realDeltaMs={realDeltaMs} (UI thread starved, discarding stale coast)");
-            StopInertia();
+            _touchVelocity.Reset();
             return;
         }
 
-        var decay = Math.Pow(InertiaFrictionPerNominalFrame, realDeltaMs / InertiaNominalFrameMs);
-        _inertiaVelocity *= decay;
-
-        if (Math.Abs(_inertiaVelocity) < InertiaStopThresholdPxPerSec)
+        if (!_touchVelocity.TryGetVelocity(PointerTimeMs(e), out var fingerVelocity))
         {
             if (EnableScrollDebugLogging)
-                Console.WriteLine($"[{ScrollLogTag}] inertia STOP decayed after {_inertiaTickCount} ticks, last realDeltaMs={realDeltaMs}");
-            StopInertia();
+                Console.WriteLine($"[{ScrollLogTag}] fling: no launch ({_touchVelocity.Count} samples, finger stopped or too few)");
             return;
         }
 
+        // Finger moving up the screen scrolls the content down (offset increasing).
+        StartFling(-fingerVelocity);
+    }
+
+    private void StartFling(double velocity)
+    {
+        var fling = Fling.Create(velocity, FlingSettings);
+        if (fling == null)
+        {
+            if (EnableScrollDebugLogging)
+                Console.WriteLine($"[{ScrollLogTag}] fling: no launch, release {velocity:F0}dip/s below minimum");
+            return;
+        }
+
+        if (EnableScrollDebugLogging)
+            Console.WriteLine($"[{ScrollLogTag}] fling START release={velocity:F0}dip/s launch={fling.Velocity:F0}dip/s " +
+                $"distance={fling.TotalDistance:F0}dip duration={fling.Duration * 1000:F0}ms");
+
+        _fling = fling;
+        _flingFrameCount = 0;
+        _flingLastTimestamp = Stopwatch.GetTimestamp();
+        QueueFlingFrame();
+    }
+
+    private void QueueFlingFrame()
+    {
+        // A stale callback from a previous fling may still be pending; it will drive this one.
+        if (_flingFrameQueued) return;
+
+        var topLevel = TopLevel.GetTopLevel(this);
+        if (topLevel == null)
+        {
+            StopFling();
+            return;
+        }
+
+        _flingFrameQueued = true;
+        topLevel.RequestAnimationFrame(OnFlingFrame);
+    }
+
+    private void OnFlingFrame(TimeSpan frameTime)
+    {
+        _flingFrameQueued = false;
+        if (_fling is not { } fling) return;
+        if (_paragraphScrollViewer == null)
+        {
+            StopFling();
+            return;
+        }
+
+        var now = Stopwatch.GetTimestamp();
+        var realDtMs = Stopwatch.GetElapsedTime(_flingLastTimestamp, now).TotalMilliseconds;
+        _flingLastTimestamp = now;
+        _flingFrameCount++;
+
+        if (realDtMs > FlingAbandonAfterMs)
+        {
+            if (EnableScrollDebugLogging)
+                Console.WriteLine($"[{ScrollLogTag}] fling ABANDONED frame#{_flingFrameCount} realDt={realDtMs:F0}ms (UI thread starved)");
+            StopFling();
+            return;
+        }
+
+        var delta = fling.Advance(Math.Min(realDtMs, FlingMaxStepMs) / 1000.0);
         var maxY = Math.Max(0, _paragraphScrollViewer.Extent.Height - _paragraphScrollViewer.Viewport.Height);
-        var step = _inertiaVelocity * (realDeltaMs / 1000.0);
-        var newOffset = Math.Clamp(_paragraphScrollViewer.Offset.Y + step, 0, maxY);
+        var newOffset = Math.Clamp(_paragraphScrollViewer.Offset.Y + delta, 0, maxY);
         _paragraphScrollViewer.Offset = new Vector(_paragraphScrollViewer.Offset.X, newOffset);
 
         if (EnableScrollDebugLogging)
-            Console.WriteLine($"[{ScrollLogTag}] inertia tick#{_inertiaTickCount} v={_inertiaVelocity:F0}px/s realDeltaMs={realDeltaMs} step={step:F1} offsetY={newOffset:F0} maxY={maxY:F0}");
+            Console.WriteLine($"[{ScrollLogTag}] fling frame#{_flingFrameCount} realDt={realDtMs:F1}ms delta={delta:F1} " +
+                $"v={fling.VelocityAt(fling.Elapsed):F0}dip/s offsetY={newOffset:F0} maxY={maxY:F0}");
 
-        if (newOffset <= 0 || newOffset >= maxY)
+        if (fling.IsFinished || newOffset <= 0 || newOffset >= maxY)
         {
             if (EnableScrollDebugLogging)
-                Console.WriteLine($"[{ScrollLogTag}] inertia STOP bound hit after {_inertiaTickCount} ticks");
-            StopInertia();
+                Console.WriteLine($"[{ScrollLogTag}] fling STOP {(fling.IsFinished ? "finished" : "bound hit")} after {_flingFrameCount} frames");
+            StopFling();
+            return;
         }
+
+        QueueFlingFrame();
     }
 
-    private void StopInertia()
+    private void StopFling()
     {
-        if (_inertiaTimer == null) return;
-        _inertiaTimer.Stop();
-        _inertiaTimer.Tick -= OnInertiaTick;
-        _inertiaTimer = null;
-        _inertiaVelocity = 0;
+        if (_fling == null) return;
+        _fling = null;   // a still-pending frame callback sees this and does nothing
 
         // Run any window work that was skipped while the coast was in flight. Posted rather
         // than called inline so it lands after the coast's final layout settles, and so this

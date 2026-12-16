@@ -30,6 +30,7 @@
 - `MainViewModel` is large and stateful by design; many UI actions route through it (auth, sync, lookup, tab persistence).
 - `AppShellView` owns multi-tab lifecycle: creates multiple `MainViewModel` instances and persists tab state through preferences keys (`open_tabs_v1`, `active_tab_index`).
 - Async/UI rule used in this repo: service calls typically use `ConfigureAwait(false)`; UI updates marshal through `Dispatcher.UIThread`.
+- Touch scrolling is custom (`MainView.OnMarginTouch*`, the built-in `ScrollGestureRecognizer` is removed; see the file for why). Fling is a port of Android's spline fling: `Helpers/TouchVelocityTracker.cs` (quadratic least-squares release velocity from OS-timestamped samples), `Helpers/FlingPhysics.cs` (`Fling`: distance grows ~v^1.74, so hard flicks go far and gentle ones barely coast), driven per vsync by `TopLevel.RequestAnimationFrame`. **Feel is tuned in one place: `FlingTuning`** (`Friction` 0.015 = Android default, raise to stop sooner; `MaxVelocity`; `MinVelocity`). `EnableScrollDebugLogging` prints each fling's launch velocity, distance and per-frame steps. Headless tests check the maths and the distances applied, not feel: tune on a device.
 
 ## Commands and workflows (verified where noted)
 - Build desktop target: `dotnet build MyBibleApp.Desktop/MyBibleApp.Desktop.csproj` (verified).
