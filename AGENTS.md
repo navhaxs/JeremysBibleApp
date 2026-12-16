@@ -91,6 +91,7 @@ Two distinct migration layers run at stroke-load time (`LoadJournalStrokes` + `R
 
 ## Integration notes and gotchas
 - Credentials are loaded from `MyBibleApp/Assets/credentials.json` in app code (`AssetLoader.Open(...)`), not from solution root. Android uses `MyBibleApp/Assets/credentials.android.json` instead. Both are git-ignored (`credentials.*.json`), so a new machine must copy them in. `MyBibleApp.Android.csproj` fails the build (`MBA0001`/`MBA0002`) if the Android file is missing or has no `client_id`, because an APK without it cannot sign in and, installed over a working build, looks "signed out". Opt out with `-p:AllowMissingCredentials=true`.
+- Building the Android APK on a dev VM: needs the `android` workload, an Android SDK (platform 36, build-tools 36.0.0) and a JDK; `scripts\build-android.ps1` prompts for the release-keystore passwords (`release.keystore` is git-ignored, alias `mybibleapp`) and builds with `AotAssemblies=false` (profiled AOT, the Release default, fails to resolve `Microsoft.NET.Runtime.MonoAOTCompiler.Task` on this SDK). The installed app is signed with that release key; a different key cannot update it in place.
 - There is extensive historical documentation in root markdown files; treat code as source of truth when docs conflict.
 - Current desktop build shows NU1903 warning on transitive `Tmds.DBus.Protocol`; keep this in mind for dependency updates.
 
