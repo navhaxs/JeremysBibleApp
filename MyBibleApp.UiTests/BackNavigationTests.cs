@@ -64,7 +64,10 @@ public class BackNavigationTests
             var window = UiTestHelpers.OpenMainWindow(390, 844);
 
             var reading = window.FindByName<BibleReadingView>("BibleReadingView")!;
-            window.Click(window.FindByName<Button>("BibleReadingButton")!);
+            // On a phone the Bible Reading action lives in the header's overflow menu.
+            window.Click(window.FindByName<Button>("OverflowMenuButton")!);
+            Assert.True(UiTestHelpers.WaitUntil(() => window.FindByName<Button>("OverflowBibleReadingItem") != null), "overflow menu never opened");
+            window.Click(window.FindByName<Button>("OverflowBibleReadingItem")!);
             Assert.True(UiTestHelpers.WaitUntil(() => reading.IsVisible), "reading screen should open");
 
             Assert.True(PressBack(window), "back should be consumed while the reading screen is open");

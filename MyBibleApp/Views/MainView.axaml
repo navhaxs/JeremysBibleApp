@@ -215,7 +215,10 @@
                 Background="{DynamicResource M3SurfaceContainerBrush}"
                 Grid.Row="0"
                 Padding="12,8,12,8">
-                <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="8">
+                <Grid
+                    ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto,Auto"
+                    ColumnSpacing="8"
+                    x:Name="HeaderToolbarGrid">
 
                     <!--  Main app menu button  -->
                     <Button
@@ -429,6 +432,7 @@
                             FontWeight="Medium"
                             Text="{Binding Header}"
                             TextAlignment="Left"
+                            TextTrimming="CharacterEllipsis"
                             VerticalAlignment="Center" />
                         <Button.Flyout>
                             <Flyout FlyoutPresenterClasses="m3-dialog" Opened="OnLookupFlyoutOpened" Placement="BottomEdgeAlignedLeft">
@@ -552,6 +556,58 @@
                             Height="20"
                             Kind="BookOpenPageVariant"
                             Width="20" />
+                    </Button>
+                    <!--  Overflow (narrow widths): Split view and My Bible Reading move here, in the slot of the
+                          Bible Reading button. Shown/hidden together with those buttons by UpdateHeaderLayout.  -->
+                    <Button
+                        Classes="m3-icon"
+                        Grid.Column="4"
+                        IsVisible="False"
+                        ToolTip.Tip="More"
+                        x:Name="OverflowMenuButton">
+                        <material:MaterialIcon
+                            Height="20"
+                            Kind="DotsVertical"
+                            Width="20" />
+                        <Button.Flyout>
+                            <Flyout
+                                FlyoutPresenterClasses="m3-dialog"
+                                Opening="OnOverflowFlyoutOpening"
+                                Placement="BottomEdgeAlignedRight">
+                                <StackPanel
+                                    Margin="8"
+                                    MinWidth="220"
+                                    Spacing="2">
+                                    <Button
+                                        Classes="m3-menu-item"
+                                        Click="OnOverflowSplitViewClick"
+                                        x:Name="OverflowSplitViewItem">
+                                        <StackPanel Orientation="Horizontal" Spacing="16">
+                                            <material:MaterialIcon
+                                                Height="20"
+                                                Kind="ViewSplitVertical"
+                                                Width="20" />
+                                            <TextBlock
+                                                Text="Split view"
+                                                VerticalAlignment="Center"
+                                                x:Name="OverflowSplitViewText" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button
+                                        Classes="m3-menu-item"
+                                        Click="OnOverflowBibleReadingClick"
+                                        x:Name="OverflowBibleReadingItem">
+                                        <StackPanel Orientation="Horizontal" Spacing="16">
+                                            <material:MaterialIcon
+                                                Height="20"
+                                                Kind="BookOpenPageVariant"
+                                                Width="20" />
+                                            <TextBlock Text="My Bible Reading" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+                            </Flyout>
+                        </Button.Flyout>
                     </Button>
                     <Border
                         Background="{DynamicResource M3SurfaceContainerHighestBrush}"

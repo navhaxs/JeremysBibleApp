@@ -417,8 +417,13 @@ public partial class MainView : UserControl
         _themeSwatchPanel  = this.FindControl<StackPanel>("ThemeSwatchPanel");
         _splitViewToggle  = this.FindControl<ToggleButton>("SplitViewToggle");
         _headerLookupButton = this.FindControl<Button>("HeaderLookupButton");
-        this.SizeChanged += (_, args) => UpdateLookupPickerMode(args.NewSize.Width);
+        this.SizeChanged += (_, args) =>
+        {
+            UpdateLookupPickerMode(args.NewSize.Width);
+            UpdateHeaderLayout(args.NewSize.Width);
+        };
         UpdateLookupPickerMode(Bounds.Width);
+        UpdateHeaderLayout(Bounds.Width);
 
         // Re-sync the checked translation RadioButton every time the Settings flyout opens —
         // by then its content (including the ItemsControl-generated per-translation radios)
@@ -1747,6 +1752,66 @@ public partial class MainView : UserControl
         if (!ReferenceEquals(_headerLookupButton.Flyout, desired))
             _headerLookupButton.Flyout = desired;
     }
+
+    // Full toolbar (title min width 230 + five icon buttons + journal chip) needs ~670dip. Below this width the
+    // secondary actions move into the overflow menu and the title is allowed to shrink, so nothing overlaps it.
+    private const double CompactHeaderBreakpointDip = 700;
+
+    private bool _isCompactHeader;
+    private string? _activeJournalName;
+
+    private void UpdateHeaderLayout(double width)
+    {
+        if (width <= 0) return;
+
+        var compact = width < CompactHeaderBreakpointDip;
+        var overflow = this.FindControl<Button>("OverflowMenuButton");
+        var readingButton = this.FindControl<Button>("BibleReadingButton");
+        var toolbar = this.FindControl<Grid>("HeaderToolbarGrid");
+
+        _isCompactHeader = compact;
+
+        // The secondary pane has no split toggle, and its Bible Reading button isn't wired to anything, so it has
+        // nothing worth an overflow menu.
+        if (_splitViewToggle != null) _splitViewToggle.IsVisible = !compact && !_isSecondaryPane;
+        if (readingButton != null) readingButton.IsVisible = !compact;
+        if (overflow != null) overflow.IsVisible = compact && !_isSecondaryPane;
+        if (this.FindControl<Button>("OverflowSplitViewItem") is { } splitItem) splitItem.IsVisible = !_isSecondaryPane;
+
+        if (toolbar != null) toolbar.ColumnSpacing = compact ? 2 : 8;
+        if (_headerLookupButton != null)
+        {
+            _headerLookupButton.MinWidth = compact ? 0 : 230;
+            if (compact)
+                _headerLookupButton.Padding = new Thickness(8, 8);
+            else
+                _headerLookupButton.ClearValue(TemplatedControl.PaddingProperty);   // back to the m3-title style's padding
+        }
+        ApplyActiveJournalLabel();
+    }
+
+    private void OnOverflowFlyoutOpening(object? sender, EventArgs e)
+    {
+        if (this.FindControl<TextBlock>("OverflowSplitViewText") is { } text)
+            text.Text = _splitViewToggle?.IsChecked == true ? "Close split view" : "Split view";
+    }
+
+    private void OnOverflowSplitViewClick(object? sender, RoutedEventArgs e)
+    {
+        HideOverflowMenu();
+        // Flip the (hidden) toggle: its IsCheckedChanged handler is the single path that raises SplitToggled.
+        if (_splitViewToggle != null)
+            _splitViewToggle.IsChecked = _splitViewToggle.IsChecked != true;
+    }
+
+    private void OnOverflowBibleReadingClick(object? sender, RoutedEventArgs e)
+    {
+        HideOverflowMenu();
+        BibleReadingRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void HideOverflowMenu() =>
+        (this.FindControl<Button>("OverflowMenuButton")?.Flyout as Flyout)?.Hide();
 
     private void OnHeaderLookupButtonClick(object? sender, RoutedEventArgs e)
     {
@@ -4140,9 +4205,16 @@ public partial class MainView : UserControl
 
     public void SetActiveJournalName(string? name)
     {
+        _activeJournalName = name;
+        ApplyActiveJournalLabel();
+    }
+
+    // The name chip can claim up to ~140dip, which would crush the title on a phone, so it's hidden when compact.
+    private void ApplyActiveJournalLabel()
+    {
         if (_activeJournalLabel == null) return;
-        _activeJournalLabel.Text = name;
-        _activeJournalLabel.IsVisible = name != null;
+        _activeJournalLabel.Text = _activeJournalName;
+        _activeJournalLabel.IsVisible = _activeJournalName != null && !_isCompactHeader;
     }
 
     public void SetJournalFlyoutOpen(bool open)

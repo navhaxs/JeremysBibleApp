@@ -7,6 +7,7 @@
           m3-dialog      FlyoutPresenter surface (28dp radius, container-high)
           m3-tile / m3-list   ListBox item styles for the verse picker
           m3-step        step tab (ToggleButton) of the full-screen verse picker
+          m3-menu-item   row (Button) in an overflow flyout
         Colour roles (brushes) live in Material3Tokens.axaml (per Light/Dark theme variant).
     -->
     <!-- ── Icon button (48dp touch target, round, state layers) ─────────────── -->
@@ -86,6 +87,31 @@
     <Style Selector="Button.m3-filled:pressed /template/ ContentPresenter#PART_ContentPresenter">
         <Setter Property="Background" Value="{DynamicResource M3PrimaryPressedBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource M3OnPrimaryBrush}" />
+    </Style>
+
+    <!-- ── Menu item (row in an overflow/context flyout; 48dp touch target) ──── -->
+    <Style Selector="Button.m3-menu-item">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource M3OnSurfaceBrush}" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="12" />
+        <Setter Property="FontSize" Value="16" />
+        <Setter Property="MinHeight" Value="48" />
+        <Setter Property="Padding" Value="16,0" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Left" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.m3-menu-item /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="12" />
+    </Style>
+    <Style Selector="Button.m3-menu-item:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource M3HoverLayerBrush}" />
+    </Style>
+    <Style Selector="Button.m3-menu-item:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource M3PressedLayerBrush}" />
     </Style>
 
     <!-- ── Dialog / menu surface ────────────────────────────────────────────── -->
