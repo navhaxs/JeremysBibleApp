@@ -90,7 +90,7 @@ Two distinct migration layers run at stroke-load time (`LoadJournalStrokes` + `R
 4. Update `AGENTS.md` "Current version" above.
 
 ## Integration notes and gotchas
-- Credentials are loaded from `MyBibleApp/Assets/credentials.json` in app code (`AssetLoader.Open(...)`), not from solution root.
+- Credentials are loaded from `MyBibleApp/Assets/credentials.json` in app code (`AssetLoader.Open(...)`), not from solution root. Android uses `MyBibleApp/Assets/credentials.android.json` instead. Both are git-ignored (`credentials.*.json`), so a new machine must copy them in. `MyBibleApp.Android.csproj` fails the build (`MBA0001`/`MBA0002`) if the Android file is missing or has no `client_id`, because an APK without it cannot sign in and, installed over a working build, looks "signed out". Opt out with `-p:AllowMissingCredentials=true`.
 - There is extensive historical documentation in root markdown files; treat code as source of truth when docs conflict.
 - Current desktop build shows NU1903 warning on transitive `Tmds.DBus.Protocol`; keep this in mind for dependency updates.
 

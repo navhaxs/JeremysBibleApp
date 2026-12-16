@@ -35,4 +35,23 @@
     <ItemGroup>
         <ProjectReference Include="..\MyBibleApp\MyBibleApp.csproj"/>
     </ItemGroup>
+
+    <!--
+        Google sign-in on Android reads its OAuth client from the Assets/credentials.android.json asset
+        (AndroidGoogleDriveAuthService). The file is git-ignored (credentials.*.json), so a fresh checkout
+        or a new build machine silently produces an APK that cannot sign in, and an update installed over a
+        working app then looks "signed out". Fail the build instead.
+        Opt out (e.g. UI work that never signs in) with -p:AllowMissingCredentials=true.
+    -->
+    <PropertyGroup>
+        <AndroidOAuthCredentialsFile>$(MSBuildThisFileDirectory)..\MyBibleApp\Assets\credentials.android.json</AndroidOAuthCredentialsFile>
+    </PropertyGroup>
+    <Target Name="CheckAndroidOAuthCredentials" BeforeTargets="BeforeBuild" Condition="'$(AllowMissingCredentials)' != 'true'">
+        <Error Code="MBA0001"
+               Condition="!Exists('$(AndroidOAuthCredentialsFile)')"
+               Text="MyBibleApp/Assets/credentials.android.json is missing. It is git-ignored, so copy it from a machine that has it (it holds the Android OAuth client id). Without it this APK cannot sign in to Google, and installing it over an existing build will look signed out. To build without sign-in anyway, pass -p:AllowMissingCredentials=true." />
+        <Error Code="MBA0002"
+               Condition="Exists('$(AndroidOAuthCredentialsFile)') And !$([System.IO.File]::ReadAllText('$(AndroidOAuthCredentialsFile)').Contains('client_id'))"
+               Text="MyBibleApp/Assets/credentials.android.json exists but has no client_id; it is not a valid Google OAuth client file." />
+    </Target>
 </Project>
