@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using MyBibleApp.Models;
 using MyBibleApp.UiTests.Support;
 using Xunit;
@@ -124,6 +125,41 @@ public class VersePickerTests
             Assert.True(UiTestHelpers.WaitUntil(() => HeaderText(window) == "Exodus 3:16"),
                 $"header stayed '{HeaderText(window)}' after Go");
             Assert.False(overlay.IsVisible, "picker should close after Go");
+
+            window.Close();
+            await Task.CompletedTask;
+        });
+    }
+
+    [Fact]
+    public async Task VersePicker_On_Phone_Step_Tab_Labels_Are_Not_Clipped()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            // Narrower than a real phone (S24 is ~411dip) so a label that only just fits elsewhere fails here.
+            var window = UiTestHelpers.OpenMainWindow(360, 800);
+            Assert.True(WaitForDefaultChapter(window), "default chapter never loaded");
+
+            var header = window.FindByName<Button>("HeaderLookupButton")!;
+            var c = header.CentreIn(window);
+            window.ClickAt(new Avalonia.Point(c.X - header.Bounds.Width / 2 + 40, c.Y));
+            Assert.True(window.FindByName<Grid>("CompactLookupOverlay")!.IsVisible);
+            window.Screenshot("versepicker-phone-narrow-tabs");
+
+            foreach (var name in new[] { "CompactStepBook", "CompactStepChapter", "CompactStepVerse" })
+            {
+                var tab = window.FindByName<ToggleButton>(name)!;
+                var label = tab.Find<TextBlock>(t => t.Classes.Contains("m3-step-label"))!;
+
+                // Natural (unconstrained) width of the label vs. the width it was actually given.
+                label.Measure(Avalonia.Size.Infinity);
+                var natural = label.DesiredSize.Width;
+                label.InvalidateMeasure();
+                UiTestHelpers.Settle();
+
+                Assert.True(label.Bounds.Width + 0.5 >= natural,
+                    $"{name} label '{label.Text}' needs {natural:F1}dip but only got {label.Bounds.Width:F1}dip");
+            }
 
             window.Close();
             await Task.CompletedTask;

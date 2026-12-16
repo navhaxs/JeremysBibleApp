@@ -1195,7 +1195,7 @@
 
             <!--  Step tabs: each shows the pending value for its step, so a chapter-only change is one tap away.  -->
             <Grid
-                ColumnDefinitions="2*,*,*"
+                ColumnDefinitions="*,Auto,Auto"
                 ColumnSpacing="8"
                 Grid.Row="1"
                 Margin="16,12,16,8">
