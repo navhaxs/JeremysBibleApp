@@ -632,13 +632,14 @@
                             TextTrimming="CharacterEllipsis"
                             VerticalAlignment="Center" />
                         <Button.Flyout>
-                            <Flyout FlyoutPresenterClasses="m3-dialog" Opened="OnLookupFlyoutOpened" Placement="BottomEdgeAlignedLeft">
+                            <Flyout FlyoutPresenterClasses="m3-dialog" Opened="OnLookupFlyoutOpened" Opening="OnLookupFlyoutOpening" Placement="BottomEdgeAlignedLeft">
+                            <!-- Width is the natural 938dip, shrunk by OnLookupFlyoutOpening when the view is narrower
+                                 (tablets in portrait). The star columns keep the 250:304:304 proportions at any width. -->
                             <Border
                                 MaxHeight="660"
-                                MaxWidth="1000"
-                                MinWidth="700"
-                                Padding="24,20,24,20">
-                                <Grid ColumnDefinitions="250,16,304,16,304" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="8">
+                                Padding="24,20,24,20"
+                                Width="938">
+                                <Grid ColumnDefinitions="250*,16,304*,16,304*" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="8">
                                     <!-- Headline: the pending selection, large and light. -->
                                     <TextBlock
                                         FontSize="40"

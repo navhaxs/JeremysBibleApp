@@ -19,7 +19,10 @@ public class VersePickerTests
         var header = window.FindByName<Button>("HeaderLookupButton")!;
         window.Click(header);
         Assert.True(UiTestHelpers.WaitUntil(() => window.FindByName<ListBox>("LookupBooksList") != null),
-            "lookup flyout content never appeared in the visual tree");
+            "lookup flyout content never appeared in the visual tree " +
+            $"(window {window.Bounds.Width:F0}, main view {window.FindByName<MyBibleApp.Views.MainView>("MainView")?.Bounds.Width:F0}, " +
+            $"compact overlay visible: {window.FindByName<Grid>("CompactLookupOverlay")?.IsVisible}, " +
+            $"header flyout attached: {header.Flyout != null})");
     }
 
     [Fact]
@@ -35,6 +38,38 @@ public class VersePickerTests
             var books = window.FindByName<ListBox>("LookupBooksList")!;
             Assert.Equal(66, books.Items.Count);
             window.Screenshot("versepicker-open");
+            window.Close();
+            await Task.CompletedTask;
+        });
+    }
+
+    // Tablets in portrait are wider than the phone breakpoint but narrower than the picker's natural 938dip, so the
+    // dialog must shrink to the window rather than run off its right edge (hiding verses and the Go button).
+    [Theory]
+    [InlineData(800)]    // portrait tablet; the view is ~50dip narrower than the window, just over the 745 breakpoint
+    [InlineData(1280)]   // desktop: unchanged, natural size
+    public async Task VersePicker_Flyout_Fits_Inside_The_Window(double width)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            var window = UiTestHelpers.OpenMainWindow(width, 1100);
+            Assert.True(WaitForDefaultChapter(window), "default chapter never loaded");
+            OpenPicker(window);
+
+            var verses = window.FindByName<ListBox>("LookupVersesList")!;
+            var chapters = window.FindByName<ListBox>("LookupChaptersList")!;
+            var go = window.Find<Button>(b => b.IsEffectivelyVisible && b.Content as string == "Go")!;
+            window.Screenshot($"versepicker-flyout-{width}");
+
+            foreach (var (name, control) in new (string, Control)[] { ("chapters", chapters), ("verses", verses), ("Go", go) })
+            {
+                var r = control.RectIn(window);
+                Assert.True(r.Left >= 0 && r.Right <= width, $"{name} spans {r.Left:F0}..{r.Right:F0}, outside the {width}dip window");
+            }
+
+            // Columns must still hold usable tiles: at least 3 across (tiles are 66dip pitch).
+            Assert.True(verses.Bounds.Width >= 3 * 66, $"verse column only {verses.Bounds.Width:F0}dip wide");
+
             window.Close();
             await Task.CompletedTask;
         });

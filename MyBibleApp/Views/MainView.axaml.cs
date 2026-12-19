@@ -1743,9 +1743,33 @@ public partial class MainView : UserControl
         }, DispatcherPriority.Loaded);
     }
 
-    // The picker flyout is a fixed three-column dialog (700dip min width). Below this view width it can't fit
-    // (phones), so the header button's flyout is detached and the full-screen CompactLookupOverlay opens instead.
-    private const double CompactLookupBreakpointDip = 720;
+    // The picker flyout is a three-column dialog, 938dip at its natural size. It shrinks to fit the view (see
+    // OnLookupFlyoutOpening), but its columns need ~185dip (book names like "Deuteronomy") and ~220dip (three
+    // 66dip tiles plus scrollbar) to stay usable, which works out at a view width of ~745dip. Below that
+    // (phones, small tablets) the header button's flyout is detached and the full-screen CompactLookupOverlay
+    // opens instead.
+    private const double CompactLookupBreakpointDip = 745;
+
+    private const double LookupFlyoutNaturalWidthDip = 938;
+    private const double LookupFlyoutEdgeMarginDip = 16;
+
+    // Fit the dialog inside this view and keep it from hanging off the right edge. The flyout is anchored to the
+    // header button's left edge, so on a tablet (~800dip portrait) a 938dip panel would run off-screen, taking the
+    // verse column and the Go button with it. Shrink it to the view, then slide it left if it still overhangs.
+    private void OnLookupFlyoutOpening(object? sender, EventArgs e)
+    {
+        if (sender is not Flyout { Content: Border panel } flyout || _headerLookupButton == null) return;
+
+        var viewWidth = Bounds.Width;
+        if (viewWidth <= 0) return;
+
+        var width = Math.Min(LookupFlyoutNaturalWidthDip, viewWidth - 2 * LookupFlyoutEdgeMarginDip);
+        panel.Width = width;
+
+        var buttonLeft = _headerLookupButton.TranslatePoint(default, this)?.X ?? 0;
+        var desiredLeft = Math.Clamp(buttonLeft, LookupFlyoutEdgeMarginDip, viewWidth - width - LookupFlyoutEdgeMarginDip);
+        flyout.HorizontalOffset = desiredLeft - buttonLeft;
+    }
 
     private Flyout? _lookupFlyout;
 
