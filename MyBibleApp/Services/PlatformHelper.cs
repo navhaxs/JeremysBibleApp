@@ -75,6 +75,36 @@ public static class PlatformHelper
     /// Set by Android MainActivity to update the system navigation bar color when the app theme changes.
     /// </summary>
     public static Action<Color>? OnNavigationBarColorChanged { get; set; }
+
+    /// <summary>
+    /// The colour the Android status bar should take (the header bar's colour), most recent first.
+    /// The theme can be applied before MainActivity has registered its handler, so the colour is
+    /// remembered and replayed when the handler is set.
+    /// </summary>
+    public static Color? StatusBarColor { get; private set; }
+
+    private static Action<Color>? _onStatusBarColorChanged;
+
+    /// <summary>
+    /// Set by Android MainActivity to tint the system status bar to match the app's header bar.
+    /// Assigning replays the latest colour, if any.
+    /// </summary>
+    public static Action<Color>? OnStatusBarColorChanged
+    {
+        get => _onStatusBarColorChanged;
+        set
+        {
+            _onStatusBarColorChanged = value;
+            if (value != null && StatusBarColor is { } c) value(c);
+        }
+    }
+
+    /// <summary>Records and applies the status bar colour (no-op on platforms without a handler).</summary>
+    public static void SetStatusBarColor(Color color)
+    {
+        StatusBarColor = color;
+        _onStatusBarColorChanged?.Invoke(color);
+    }
 }
 
 

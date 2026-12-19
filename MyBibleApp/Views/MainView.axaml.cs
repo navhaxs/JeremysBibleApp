@@ -3508,6 +3508,12 @@ public partial class MainView : UserControl
 
         var navBarColor = theme.BackgroundOverride ?? theme.SwatchColor;
         PlatformHelper.OnNavigationBarColorChanged?.Invoke(navBarColor);
+
+        // The status bar matches the header bar, which takes its colour from the M3 surface-container
+        // token for the theme's variant (looked up per variant: the app-level variant has only just changed).
+        if (Application.Current.TryGetResource("M3SurfaceContainerBrush", theme.Variant, out var header) &&
+            header is ISolidColorBrush headerBrush)
+            PlatformHelper.SetStatusBarColor(headerBrush.Color);
     }
 
     protected override void OnDataContextChanged(EventArgs e)
