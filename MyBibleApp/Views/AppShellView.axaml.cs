@@ -52,6 +52,7 @@ public partial class AppShellView : UserControl
     private JournalFlyoutViewModel? _journalFlyoutVm;
     private Border? _journalFlyoutDismissOverlay;
     private CancellationTokenSource? _persistTabsCts;
+    private bool _persistTabsDisposed;
     private string _lastPersistedTabStateJson = string.Empty;
     private int _lastPersistedActiveIndex = -1;
     private int _activeTabIndex = -1;
@@ -887,6 +888,8 @@ public partial class AppShellView : UserControl
 
     private void RequestPersistOpenTabReferences()
     {
+        if (_persistTabsDisposed) return;
+
         _persistTabsCts?.Cancel();
         _persistTabsCts?.Dispose();
 
@@ -927,6 +930,9 @@ public partial class AppShellView : UserControl
             _appVM.PropertyChanged -= _authStateHandler;
 
         _appVM.Dispose();
+        // Tab view models can still raise PropertyChanged after this point; RequestPersistOpenTabReferences
+        // must not touch the source we are about to dispose.
+        _persistTabsDisposed = true;
         _persistTabsCts?.Cancel();
         _persistTabsCts?.Dispose();
         base.OnDetachedFromVisualTree(e);
@@ -934,6 +940,10 @@ public partial class AppShellView : UserControl
 
     private void OnAttachedToVisualTree(object? sender, VisualTreeAttachmentEventArgs e)
     {
+        // Re-attached after a detach: the old source was disposed, so persistence starts from a fresh one.
+        _persistTabsCts = null;
+        _persistTabsDisposed = false;
+
         if (this.VisualRoot is Window window)
         {
             window.PropertyChanged -= OnWindowPropertyChanged;  // unsubscribe first to prevent double-subscribe on reattach
