@@ -5,17 +5,21 @@
 .DESCRIPTION
   Passwords are read with Read-Host -AsSecureString into process-local env vars and passed to MSBuild as
   `env:` references, so they never appear on a command line, in a file, or in the repo.
+  -VersionCode 0 (the default) means: one more than the versionCode installed on the connected phone, so the APK
+  can always be installed over whatever is there (a GitHub Actions build uses its run number as versionCode, which
+  keeps rising, and Android refuses to install a lower code over a higher one). Without a phone connected, pass
+  -VersionCode explicitly.
   Always does a clean rebuild (an incremental build can reuse a stale manifest/signature).
   Output: the signed APK path, its versionCode/versionName and its signer fingerprint.
 
 .EXAMPLE
   scripts\build-android.ps1
-  scripts\build-android.ps1 -VersionCode 6 -DisplayVersion 0.1b
+  scripts\build-android.ps1 -VersionCode 12 -DisplayVersion 0.1b
 #>
 param(
     [string]$Keystore = (Join-Path $PSScriptRoot '..\release.keystore'),
     [string]$Alias = 'mybibleapp',
-    [int]$VersionCode = 5,
+    [int]$VersionCode = 0,
     [string]$DisplayVersion = '0.1a',
     [string]$SdkDir = 'C:\Android\Sdk',
     [string]$Jdk = 'C:\Program Files\Microsoft\jdk-21.0.13.103-hotspot'
@@ -26,6 +30,18 @@ $repo = Resolve-Path (Join-Path $PSScriptRoot '..')
 $Keystore = (Resolve-Path $Keystore).Path
 $dotnet = Join-Path $env:USERPROFILE '.dotnet\dotnet.exe'
 if (-not (Test-Path $dotnet)) { $dotnet = 'dotnet' }
+
+if ($VersionCode -le 0) {
+    $adb = Join-Path $SdkDir 'platform-tools\adb.exe'
+    $installed = & $adb shell dumpsys package com.CompanyName.MyBibleApp 2>$null | Select-String 'versionCode=(\d+)' | Select-Object -First 1
+    if ($installed) {
+        $VersionCode = [int]$installed.Matches[0].Groups[1].Value + 1
+        Write-Host "Phone has versionCode $($VersionCode - 1); building as $VersionCode."
+    }
+    else {
+        throw 'No installed app found over adb (is the phone connected?). Pass -VersionCode explicitly, higher than the installed build.'
+    }
+}
 
 function ConvertTo-PlainText([securestring]$s) {
     $b = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($s)
