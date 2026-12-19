@@ -204,6 +204,10 @@ public partial class BibleReadingView : UserControl
             scrollViewer.Offset = new Vector(
                 Math.Max(0, contentX - scrollViewer.Viewport.Width / 2),
                 Math.Max(0, contentY - scrollViewer.Viewport.Height / 2));
+
+            // A fling still coasting from the last swipe would otherwise carry on and drag the view away
+            // from the chapter we just scrolled to. Hold the (clamped) offset we ended up at.
+            _panZoom?.StopMomentum(scrollViewer.Offset);
             return;
         }
     }

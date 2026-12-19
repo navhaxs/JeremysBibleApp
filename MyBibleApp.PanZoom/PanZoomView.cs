@@ -216,6 +216,57 @@ public class PanZoomView : ContentControl
         _scrollViewer.AddHandler(PointerReleasedEvent, OnTouchPointerReleased, handledEventsToo: true);
         _scrollViewer.AddHandler(PointerCaptureLostEvent, OnTouchPointerCaptureLost, handledEventsToo: true);
         _scrollViewer.AddHandler(PointerWheelChangedEvent, OnWheelChanged, handledEventsToo: true);
+
+        // Observe the built-in pan gesture's inertia so StopMomentum can end it (see below).
+        _scrollViewer.AddHandler(InputElement.ScrollGestureInertiaStartingEvent, OnScrollGestureInertiaStarting, handledEventsToo: true);
+        _scrollViewer.AddHandler(InputElement.ScrollGestureEvent, OnScrollGestureTick, handledEventsToo: true);
+        _scrollViewer.AddHandler(InputElement.ScrollGestureEndedEvent, OnScrollGestureEnded, handledEventsToo: true);
+    }
+
+    // ── Stopping momentum ────────────────────────────────────────────────────
+
+    // The finger-lift "fling" is run by Avalonia's ScrollGestureRecognizer, which only stops it when a
+    // new touch lands on the scrolling surface itself. A touch on a button elsewhere (e.g. "scroll to
+    // current") never reaches it, so the coast would keep running and drag the view away from wherever
+    // that code just scrolled to. The recognizer ends the coast as soon as one of its scroll events
+    // comes back with ShouldEndScrollGesture set, so StopMomentum sets that on the next tick.
+    private bool _momentumActive;
+    private bool _stopMomentumPending;
+    private Vector? _holdOffset;
+
+    /// <summary>
+    /// Ends any coast still running after the finger lifted. Pass the offset the view should rest at when
+    /// the caller has just scrolled programmatically: the coast's next frame has already been scheduled and
+    /// would otherwise nudge the view away from it by one frame's worth of distance. No effect when nothing
+    /// is coasting.
+    /// </summary>
+    public void StopMomentum(Vector? holdOffset = null)
+    {
+        if (!_momentumActive) return;
+        _stopMomentumPending = true;
+        _holdOffset = holdOffset;
+    }
+
+    private void OnScrollGestureInertiaStarting(object? sender, ScrollGestureInertiaStartingEventArgs e) =>
+        _momentumActive = true;
+
+    private void OnScrollGestureEnded(object? sender, ScrollGestureEndedEventArgs e)
+    {
+        _momentumActive = false;
+        _stopMomentumPending = false;
+        _holdOffset = null;
+    }
+
+    private void OnScrollGestureTick(object? sender, ScrollGestureEventArgs e)
+    {
+        // Runs after the scroll presenter has applied this tick's delta (events bubble from the presenter).
+        if (!_stopMomentumPending || !_momentumActive || _scrollViewer == null) return;
+
+        _stopMomentumPending = false;
+        e.ShouldEndScrollGesture = true;
+        if (_holdOffset is { } hold)
+            _scrollViewer.Offset = hold;
+        _holdOffset = null;
     }
 
     private void OnZoomPropertyChanged(double newValue)
@@ -243,6 +294,10 @@ public class PanZoomView : ContentControl
     private void OnTouchPointerPressed(object? sender, PointerPressedEventArgs e)
     {
         if (_scrollViewer == null || e.Pointer.Type != PointerType.Touch) return;
+
+        // A fresh touch on the surface stops the coast itself; drop any stop request still waiting for a tick.
+        _stopMomentumPending = false;
+        _holdOffset = null;
 
         _activeTouches[e.Pointer] = e.GetPosition(_scrollViewer);
         if (_activeTouches.Count == 2)
