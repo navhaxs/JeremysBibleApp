@@ -14,6 +14,7 @@ using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Rendering;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using MyBibleApp.Controls;
 using MyBibleApp.Models;
 using MyBibleApp.Services;
@@ -31,6 +32,8 @@ public partial class AppShellView : UserControl
     private StackPanel?       _tabButtonsHost;
     private bool              _isSplit;
     private bool              _isPortrait;
+    private bool              _secondaryPaneActive;
+    private TopLevel?         _keyTopLevel;
     private int               _orientationVersion;
     private DebugPointerView? _debugPointerView;
     private DebugDrawingView? _debugDrawingView;
@@ -151,6 +154,12 @@ public partial class AppShellView : UserControl
         }
 
         _ = RestoreTabsAndAuthAsync();
+
+        // Keyboard scrolling follows whichever split pane was pressed last.
+        _primaryView?.AddHandler(PointerPressedEvent, (_, _) => _secondaryPaneActive = false,
+            RoutingStrategies.Tunnel, handledEventsToo: true);
+        _secondaryView?.AddHandler(PointerPressedEvent, (_, _) => _secondaryPaneActive = true,
+            RoutingStrategies.Tunnel, handledEventsToo: true);
 
         if (_primaryView != null) _primaryView.SplitToggled += OnSplitToggled;
         if (_secondaryView != null) _secondaryView.SplitToggled += OnSplitToggled;
@@ -923,6 +932,9 @@ public partial class AppShellView : UserControl
         if (this.VisualRoot is Window window)
             window.PropertyChanged -= OnWindowPropertyChanged;
 
+        _keyTopLevel?.RemoveHandler(KeyDownEvent, OnShellKeyDown);
+        _keyTopLevel = null;
+
         SharedSyncRuntime.Instance.SyncCoordinator.SyncProgress -= OnSyncProgress;
         _appVM.BibleReadingProgressPulled -= OnBibleReadingProgressPulled;
 
@@ -942,6 +954,10 @@ public partial class AppShellView : UserControl
     {
         // Re-attached after a detach: the old source was disposed, so persistence starts from a fresh one.
         _persistTabsCts = null;
+
+        // Listen on the TopLevel: with nothing focused, key events are raised there and never reach this view.
+        _keyTopLevel = TopLevel.GetTopLevel(this);
+        _keyTopLevel?.AddHandler(KeyDownEvent, OnShellKeyDown, RoutingStrategies.Tunnel);
         _persistTabsDisposed = false;
 
         if (this.VisualRoot is Window window)
@@ -1401,6 +1417,36 @@ public partial class AppShellView : UserControl
                 : (IReadOnlyList<JournalInkStroke>)[];
             _primaryView.ReplaceChapterStrokes(ch, strokes);
         }
+    }
+
+    // ── Keyboard scrolling ────────────────────────────────────────────────────
+
+    // Tunnel phase: left to bubble, Avalonia's arrow-key focus navigation takes Up/Down first (with nothing focused it
+    // jumps to the first toolbar button). Controls that need the arrows themselves are therefore skipped by hand.
+    private void OnShellKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Handled || e.KeyModifiers != KeyModifiers.None) return;
+
+        if (e.Source is Visual source && !ReferenceEquals(source, sender))
+        {
+            // Focus outside the shell means a flyout or popup is open: leave the text behind it alone.
+            if (!this.IsVisualAncestorOf(source)) return;
+
+            // The paragraph list is the scripture itself, so it doesn't count as a list that wants the arrows.
+            if (source.GetSelfAndVisualAncestors().Any(v =>
+                    v is TextBox or RangeBase or SelectingItemsControl && ((Control)v).Name != "ParagraphList"))
+                return;
+        }
+
+        if (_primaryView is not { IsVisible: true }) return;   // a debug tab is showing
+        if (_bibleReadingView is { IsVisible: true } || _journalFlyoutView is { IsVisible: true } ||
+            _deleteConfirmOverlay is { IsVisible: true } ||
+            this.FindControl<Panel>("StartupOverlay") is { IsVisible: true } ||
+            this.FindControl<Panel>("SignInProgressOverlay") is { IsVisible: true })
+            return;
+
+        var target = _isSplit && _secondaryPaneActive ? _secondaryView : _primaryView;
+        e.Handled = target?.TryScrollByKey(e.Key) == true;
     }
 
     // ── Split management ──────────────────────────────────────────────────────

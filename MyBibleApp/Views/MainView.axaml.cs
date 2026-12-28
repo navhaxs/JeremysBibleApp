@@ -267,7 +267,7 @@ public partial class MainView : UserControl
     // platform's timestamps are missing or on an unrelated clock). Decided once at press, never mixed mid-gesture.
     private bool _touchUseEventTime;
     private long _lastVelocitySampleMs;
-    private Fling? _fling;
+    private IScrollMotion? _fling;   // whatever the frame loop is animating: a touch fling or a keyboard glide
     private bool _flingFrameQueued;
     private long _flingLastTimestamp;
     private int _flingFrameCount;
@@ -417,7 +417,6 @@ public partial class MainView : UserControl
             _paragraphList.AddHandler(
                 Controls.CrossReferenceBlock.ReferenceClickedEvent,
                 OnCrossReferenceClicked);
-            this.AddHandler(KeyDownEvent, OnReaderKeyDown, RoutingStrategies.Tunnel);
             // A journal layout may have been set before the list existed.
             ApplyParagraphTemplateForLayout();
         }
@@ -4139,7 +4138,12 @@ public partial class MainView : UserControl
             Console.WriteLine($"[{ScrollLogTag}] fling START release={velocity:F0}dip/s launch={fling.Velocity:F0}dip/s " +
                 $"distance={fling.TotalDistance:F0}dip duration={fling.Duration * 1000:F0}ms");
 
-        _fling = fling;
+        StartMotion(fling);
+    }
+
+    private void StartMotion(IScrollMotion motion)
+    {
+        _fling = motion;
         _flingFrameCount = 0;
         _flingLastTimestamp = Stopwatch.GetTimestamp();
         QueueFlingFrame();
@@ -4191,9 +4195,9 @@ public partial class MainView : UserControl
 
         if (EnableScrollDebugLogging)
             Console.WriteLine($"[{ScrollLogTag}] fling frame#{_flingFrameCount} realDt={realDtMs:F1}ms delta={delta:F1} " +
-                $"v={fling.VelocityAt(fling.Elapsed):F0}dip/s offsetY={newOffset:F0} maxY={maxY:F0}");
+                $"v={fling.CurrentVelocity:F0}dip/s offsetY={newOffset:F0} maxY={maxY:F0}");
 
-        if (fling.IsFinished || newOffset <= 0 || newOffset >= maxY)
+        if (fling.IsFinished || (delta < 0 && newOffset <= 0) || (delta > 0 && newOffset >= maxY))
         {
             if (EnableScrollDebugLogging)
                 Console.WriteLine($"[{ScrollLogTag}] fling STOP {(fling.IsFinished ? "finished" : "bound hit")} after {_flingFrameCount} frames");
@@ -4223,17 +4227,16 @@ public partial class MainView : UserControl
         }, DispatcherPriority.Loaded);
     }
 
-    private void OnReaderKeyDown(object? sender, KeyEventArgs e)
+    /// <summary>
+    /// Scrolls the scripture for Up/Down/PageUp/PageDown. Returns false if the key is not one of those or this view
+    /// can't scroll right now. Deciding whether the key belongs to the reader at all is the caller's job.
+    /// </summary>
+    public bool TryScrollByKey(Key key)
     {
-        if (_paragraphScrollViewer == null || _paragraphList == null) return;
+        if (_paragraphScrollViewer == null) return false;
+        if (this.FindControl<Grid>("CompactLookupOverlay") is { IsVisible: true }) return false;
 
-        var focused = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() as Control;
-        bool inReader = focused != null &&
-            (focused == _paragraphList ||
-             focused.GetVisualAncestors().Contains(_paragraphList));
-        if (!inReader) return;
-
-        double delta = e.Key switch
+        double delta = key switch
         {
             Key.Up       => -50.0,
             Key.Down     => +50.0,
@@ -4242,13 +4245,19 @@ public partial class MainView : UserControl
             _            => 0.0,
         };
 
-        if (delta == 0.0) return;
+        if (delta == 0.0) return false;
 
-        var maxY = Math.Max(0, _paragraphScrollViewer.Extent.Height - _paragraphScrollViewer.Viewport.Height);
-        _paragraphScrollViewer.Offset = new Vector(
-            _paragraphScrollViewer.Offset.X,
-            Math.Clamp(_paragraphScrollViewer.Offset.Y + delta, 0, maxY));
-        e.Handled = true;
+        if (_fling is KeyGlide glide)
+        {
+            glide.Retarget(delta);
+        }
+        else
+        {
+            StopFling();
+            StartMotion(new KeyGlide(delta));
+        }
+
+        return true;
     }
 
     private void OnMarginMouseWheelChanged(object? sender, PointerWheelEventArgs e)

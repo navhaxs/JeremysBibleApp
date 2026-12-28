@@ -86,7 +86,7 @@ public static class FlingPhysics
 /// returned scroll delta. Position is a function of the animation clock, not of how often it is stepped, so a
 /// slow frame cannot lengthen or shorten the coast (the sum of all deltas is always exactly <see cref="TotalDistance"/>).
 /// </summary>
-public sealed class Fling
+public sealed class Fling : IScrollMotion
 {
     private readonly double _direction;      // +1 scrolls down (offset increasing), -1 up
     private double _elapsed;
@@ -130,6 +130,8 @@ public sealed class Fling
         if (distance <= 0 || duration <= 0) return null;
         return new Fling(clamped, distance, duration);
     }
+
+    public double CurrentVelocity => VelocityAt(_elapsed);
 
     /// <summary>Unsigned distance covered after <paramref name="t"/> seconds of animation clock.</summary>
     public double DistanceAt(double t)
