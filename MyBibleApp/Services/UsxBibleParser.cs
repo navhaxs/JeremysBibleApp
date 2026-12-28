@@ -44,6 +44,7 @@ public sealed class UsxBibleParser
                 if (int.TryParse(element.Attribute("number")?.Value, out var parsedChapter))
                 {
                     currentChapter = parsedChapter;
+                    currentVerse = 1; // titles ahead of verse 1 must not carry the last chapter's verse number
                     chapterDropCapPending = true;
                 }
 

@@ -2034,6 +2034,15 @@ public partial class MainView : UserControl
         // Without this, a previous horizontal pan leaves the chapter heading off-screen.
         if (_contentHScrollContainer != null)
             _contentHScrollContainer.Offset = new Vector(_journalHomePanX, 0);
+
+        // Say where we landed. Loading a book shows its first chapter for a moment, which reader-progress
+        // sync records as the current position, and a jump that leaves the offset where it was (one chapter
+        // loaded at a time) raises no ScrollChanged to correct it.
+        if (DataContext is ScriptureViewModel vm)
+        {
+            vm.Header = $"{vm.BookTitle} {chapter}:{verse}";
+            vm.UpdateLookupFromReaderProgress(chapter, verse);
+        }
     }
 
     /// <summary>
