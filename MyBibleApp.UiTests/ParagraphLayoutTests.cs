@@ -139,9 +139,9 @@ public class ParagraphLayoutTests
         // The whole chapter is realized, so this paragraph may be far below the viewport: scroll to it before tapping.
         withFn.Item.BringIntoView();
         UiTestHelpers.Settle();
-        // A jump this big briefly shows the chapter-marker labels over the gutter (they hide 800ms after scrolling stops).
-        var markers = main.FindByName<Canvas>("ChapterMarkersCanvas")!;
-        Assert.True(UiTestHelpers.WaitUntil(() => !markers.IsVisible, 5000), "chapter markers never hid after the scroll stopped");
+        // A jump this big briefly shows the scroll rail over the gutter.
+        var rail = main.FindByName<ChapterScrollRail>("ReaderScrollRail")!;
+        Assert.True(UiTestHelpers.WaitUntil(() => !rail.IsRevealed, 5000), "scroll rail never faded after the scroll stopped");
         var withText = VisibleText(withFn.Item).RectIn(window);
         var withoutText = VisibleText(without.Item).RectIn(window);
         window.Screenshot(expectLegacy ? "layout-legacy-john15" : "layout-v3-john15");
@@ -164,9 +164,9 @@ public class ParagraphLayoutTests
 
         var chip = withFn.Item.Find<Button>(b => b.Classes.Contains("footnote-gutter-chip"))!;
         var chipRect = chip.RectIn(window);
-        var track = window.FindByName<Border>("ReaderProgressTrack")!.RectIn(window);
+        var trackLeft = rail.RectIn(window).Right - ChapterScrollRail.TrackWidth;
         Assert.True(chipRect.X >= withText.Right - 0.5, $"chip (x {chipRect.X:F1}) should be outside the text column (right edge {withText.Right:F1})");
-        Assert.True(chipRect.Right <= track.X + 0.5, $"chip (right {chipRect.Right:F1}) must not overlap the scrollbar track (left {track.X:F1})");
+        Assert.True(chipRect.Right <= trackLeft + 0.5, $"chip (right {chipRect.Right:F1}) must not overlap the scrollbar track (left {trackLeft:F1})");
 
         // A real tap on the chip, in the gutter, must open the footnote.
         var footnote = (BibleFootnote)chip.DataContext!;

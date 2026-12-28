@@ -102,15 +102,18 @@ public partial class MainView : UserControl
     private InkOverlayCanvas? _penUnderlay;
     private Grid? _inkAreaGrid;
     private ScrollViewer? _contentHScrollContainer;
-    private Border? _readerProgressTrack;
-    private Border? _readerProgressThumb;
-    private Canvas? _chapterMarkersCanvas;
+    private ChapterScrollRail? _scrollRail;
+    // Index in _paragraphs of each chapter group's first paragraph.
+    private int[] _chapterFirstIndex = [];
+    // The scroll rail fades once nothing has used it for this long.
+    private const int RailIdleMs = 1500;
+    private long _railLastUsedTicks;
+    private bool _railFadeScheduled;
     private ScrollMinimapControl? _scrollMinimap;
     private bool _isDraggingProgressBar;
     private double _lastDragFraction;
     private bool _isPressedOnTrack;
     private double _dragStartY;
-    private CancellationTokenSource? _scrollbarHideCts;
     private ScrollViewer? _paragraphScrollViewer;
     private bool _isScrollTrackingAttached;
     private bool _waitingForLayoutToAttachScrollViewer;
@@ -135,7 +138,6 @@ public partial class MainView : UserControl
     private double _lastScrollOffset;
     private DateTime _lastScrollTime;
     private int _fastScrollCount;
-    private bool _chapterMarkersShownByScroll;
     private int _scrollStopVersion;
     private const double ScrollVelocityThreshold = 3000; // pixels per second
 
@@ -484,9 +486,7 @@ public partial class MainView : UserControl
         _journalUnsavedBadge = this.FindControl<Border>("JournalUnsavedBadge");
         _activeJournalLabel = this.FindControl<TextBlock>("ActiveJournalLabel");
         _redoButton = this.FindControl<Button>("RedoButton");
-        _readerProgressTrack = this.FindControl<Border>("ReaderProgressTrack");
-        _readerProgressThumb = this.FindControl<Border>("ReaderProgressThumb");
-        _chapterMarkersCanvas = this.FindControl<Canvas>("ChapterMarkersCanvas");
+        _scrollRail = this.FindControl<ChapterScrollRail>("ReaderScrollRail");
         _scrollMinimap = this.FindControl<ScrollMinimapControl>("ScrollMinimap");
         _scrollMinimap?.SetChapterHeights(_virtualHeights);
 
@@ -556,8 +556,8 @@ public partial class MainView : UserControl
 
         if (_paragraphList == null || _annotationToggle == null) return;
 
-        if (_readerProgressTrack != null)
-            _readerProgressTrack.SizeChanged += (_, _) => RefreshReaderProgress();
+        if (_scrollRail != null)
+            _scrollRail.SizeChanged += (_, _) => RefreshReaderProgress();
 
         // ── Scroll offset tracking ───────────────────────────────────────────
         EnsureScrollTrackingAttached();
@@ -660,11 +660,12 @@ public partial class MainView : UserControl
         _annotationToggle.IsCheckedChanged += OnAnnotationToggleChanged;
         UpdateAnnotationState();
 
-        // ── Scrollbar visibility (desktop: always visible; mobile: tap-to-reveal) ──
-        if (!PlatformHelper.IsDesktop && _readerProgressTrack != null)
+        // ── Scroll rail visibility ──
+        // Desktop: any scroll or hovering the track reveals it. Mobile: a tap or a fast pan; while hidden it
+        // takes no touches at all, so a finger at the screen edge cannot start a drag by accident.
+        if (!PlatformHelper.IsDesktop && _scrollRail != null)
         {
-            _readerProgressTrack.Opacity = 0;
-            _readerProgressTrack.IsHitTestVisible = false;
+            _scrollRail.IsHitTestVisible = false;
             _paragraphList.AddHandler(TappedEvent, OnListBoxTapped, handledEventsToo: false);
         }
     }
@@ -967,6 +968,10 @@ public partial class MainView : UserControl
         var elapsed = (now - _lastScrollTime).TotalSeconds;
         var currentOffset = _paragraphScrollViewer.Offset.Y;
 
+        // Desktop shows the rail for any scroll; anywhere, scrolling keeps an already visible rail up.
+        if (currentOffset != _lastScrollOffset && (PlatformHelper.IsDesktop || _scrollRail?.IsRevealed == true))
+            ShowScrollRail();
+
         if (elapsed > 0 && elapsed < 1)
         {
             var velocity = Math.Abs(currentOffset - _lastScrollOffset) / elapsed;
@@ -975,14 +980,8 @@ public partial class MainView : UserControl
             if (velocity >= ScrollVelocityThreshold)
             {
                 _fastScrollCount++;
-                // On mobile, reveal scrollbar only during fast panning — not slow drags.
-                if (!PlatformHelper.IsDesktop)
-                    ShowScrollbarBriefly();
-                if (!_chapterMarkersShownByScroll && _fastScrollCount >= FastScrollCountThreshold)
-                {
-                    _chapterMarkersShownByScroll = true;
-                    BuildChapterMarkers();
-                }
+                // On mobile, reveal the rail only during fast panning — not slow drags.
+                ShowScrollRail(withMarks: _fastScrollCount >= FastScrollCountThreshold);
             }
             else
             {
@@ -1013,7 +1012,7 @@ public partial class MainView : UserControl
         _lastScrollOffset = currentOffset;
         _lastScrollTime = now;
 
-        // Reset the "scroll stopped" timer — hide markers after scrolling stops.
+        // Reset the "scroll stopped" timer — the next fast pan has to build up again.
         var scrollStopVersion = ++_scrollStopVersion;
         _ = Task.Delay(800).ContinueWith(t =>
         {
@@ -1022,12 +1021,6 @@ public partial class MainView : UserControl
             {
                 if (_scrollStopVersion != scrollStopVersion) return;
                 _fastScrollCount = 0;
-                if (_chapterMarkersShownByScroll)
-                {
-                    _chapterMarkersShownByScroll = false;
-                    if (_chapterMarkersCanvas != null)
-                        _chapterMarkersCanvas.IsVisible = false;
-                }
             });
         }, TaskScheduler.Default);
 
@@ -1464,37 +1457,10 @@ public partial class MainView : UserControl
         // longer a strong reason to throttle this at all.
         var (topParagraph, topOffset, topBodyText) = GetTopVisibleParagraphsOnce();
 
-        // Position the custom thumb using paragraph-index fraction (works with
-        // virtualization), but detect true top/bottom via ScrollViewer offset
-        // so the thumb reaches both extremes.
-        if (_readerProgressTrack != null && _readerProgressThumb != null && !_isDraggingProgressBar
-            && !_suppressScrollEventsForTabSwitch)
+        if (_scrollRail != null && !_isDraggingProgressBar && !_suppressScrollEventsForTabSwitch &&
+            ReadingLineFraction(scrollViewer) is { } fraction)
         {
-            double fraction;
-            var scrollableHeight = scrollViewer.Extent.Height - scrollViewer.Viewport.Height;
-            if (scrollViewer.Offset.Y <= 0)
-            {
-                fraction = 0;
-            }
-            else if (scrollableHeight > 0 && scrollViewer.Offset.Y >= scrollableHeight - 1)
-            {
-                fraction = 1;
-            }
-            else if (topParagraph != null)
-            {
-                var idx = FindParagraphIndex(topParagraph);
-                var maxIndex = Math.Max(1, _paragraphs.Count - 1);
-                fraction = idx >= 0 ? Math.Clamp((idx + topOffset) / maxIndex, 0, 1) : 0;
-            }
-            else
-            {
-                fraction = 0;
-            }
-
-            var trackHeight = _readerProgressTrack.Bounds.Height;
-            var thumbHeight = _readerProgressThumb.Height;
-            var maxTop      = Math.Max(0, trackHeight - thumbHeight);
-            Canvas.SetTop(_readerProgressThumb, fraction * maxTop);
+            _scrollRail.ThumbFraction = fraction;
         }
 
         if (_suppressReaderProgressSync) return;
@@ -1510,6 +1476,86 @@ public partial class MainView : UserControl
     }
 
     // ── Custom index-based scrollbar ─────────────────────────────────────────
+    //
+    // Positions are fractions of the book in paragraph-index units (only a few chapters are ever laid out). The thumb
+    // reads a "reading line" whose height on screen equals its height on the track: top of the screen at the start of
+    // the book, bottom of the screen at the end. So the thumb reaches both ends, and it crosses a chapter's rail line
+    // exactly when the number it shows changes.
+
+    private double? ReadingLineFraction(ScrollViewer scrollViewer)
+    {
+        if (_paragraphList == null || _paragraphs.Count == 0 || _windowStart >= _chapterFirstIndex.Length)
+            return null;
+
+        var scrollable = scrollViewer.Extent.Height - scrollViewer.Viewport.Height;
+        var atWindowTop = scrollViewer.Offset.Y <= 0;
+        var atWindowBottom = scrollable > 0 && scrollViewer.Offset.Y >= scrollable - 1;
+        // With one chapter loaded at a time the scroll viewer's ends are not the book's ends.
+        if (atWindowTop && _windowStart == 0) return 0;
+        if (atWindowBottom && _windowEnd >= _chapterGroups.Count) return 1;
+
+        var first = _chapterFirstIndex[_windowStart];
+        var rows = new List<(int Index, double Top, double Height)>();
+        foreach (var item in _paragraphList.GetVisualDescendants().OfType<ListBoxItem>())
+        {
+            var index = _paragraphList.IndexFromContainer(item);
+            var top = item.TranslatePoint(default, scrollViewer)?.Y;
+            if (index >= 0 && top is { } y && item.Bounds.Height > 0)
+                rows.Add((first + index, y, item.Bounds.Height));
+        }
+
+        if (rows.Count == 0) return null;
+        rows.Sort((a, b) => a.Index.CompareTo(b.Index));
+
+        double PositionAt(double y)
+        {
+            foreach (var row in rows)
+            {
+                if (y < row.Top + row.Height)
+                    return row.Index + Math.Clamp((y - row.Top) / row.Height, 0, 0.999);
+            }
+
+            return rows[^1].Index + 0.999;
+        }
+
+        // The line's height depends on the fraction it produces. Its slope is tiny, so a few rounds settle it.
+        double count = _paragraphs.Count;
+        var fraction = PositionAt(0) / count;
+        for (var i = 0; i < 4; i++)
+            fraction = PositionAt(fraction * scrollViewer.Viewport.Height) / count;
+
+        return Math.Clamp(fraction, 0, 1);
+    }
+
+    /// <summary>Scrolls so the reading line for <paramref name="fraction"/> lands where the thumb was released.</summary>
+    private async Task ScrollReadingLineToAsync(double fraction)
+    {
+        if (_paragraphList == null || _paragraphs.Count == 0) return;
+
+        var position = fraction * _paragraphs.Count;
+        var index = Math.Clamp((int)position, 0, _paragraphs.Count - 1);
+        EnsureChapterInWindow(_paragraphs[index].StartChapter);
+
+        ListBoxItem? item = null;
+        for (var attempt = 0; attempt < 5 && item == null; attempt++)
+        {
+            var windowIndex = index - _chapterFirstIndex[_windowStart];
+            if (windowIndex < 0 || windowIndex >= _windowedItems.Count) return;
+            _paragraphList.ScrollIntoView(windowIndex);
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Loaded);
+            item = _paragraphList.ContainerFromIndex(index - _chapterFirstIndex[_windowStart]) as ListBoxItem;
+        }
+
+        EnsureScrollTrackingAttached();
+        if (item == null || _paragraphScrollViewer == null) return;
+        if (item.TranslatePoint(default, _paragraphScrollViewer)?.Y is not { } top) return;
+
+        var within = Math.Clamp(position - index, 0, 1) * item.Bounds.Height;
+        var desired = _paragraphScrollViewer.Offset.Y + top + within -
+                      fraction * _paragraphScrollViewer.Viewport.Height;
+        var max = Math.Max(0, _paragraphScrollViewer.Extent.Height - _paragraphScrollViewer.Viewport.Height);
+        _paragraphScrollViewer.Offset = new Vector(_paragraphScrollViewer.Offset.X, Math.Clamp(desired, 0, max));
+    }
 
     private void ScrollToFraction(double fraction)
     {
@@ -1551,54 +1597,42 @@ public partial class MainView : UserControl
             return;
         }
 
-        var targetIndex = (int)(fraction * (_paragraphs.Count - 1));
-        var targetPara  = _paragraphs[targetIndex];
-        EnsureChapterInWindow(targetPara.StartChapter);
-        // Defer ScrollIntoView to after the layout pass so item containers exist and have bounds.
-        // EnsureChapterInWindow already positions the viewport at _topSpacerHeight (showing text),
-        // so the defer only refines position to the exact target paragraph.
-        var pendingPara = targetPara;
-        Dispatcher.UIThread.Post(
-            () => _paragraphList?.ScrollIntoView(pendingPara),
-            DispatcherPriority.Loaded);
+        _ = ScrollReadingLineToAsync(fraction);
     }
 
     private void OnProgressTrackPointerPressed(object? sender, PointerPressedEventArgs e)
     {
-        if (_readerProgressTrack == null) return;
+        if (_scrollRail == null) return;
         _isPressedOnTrack = true;
-        _dragStartY = e.GetPosition(_readerProgressTrack).Y;
-        e.Pointer.Capture(_readerProgressTrack);
+        _dragStartY = e.GetPosition(_scrollRail).Y;
+        e.Pointer.Capture(_scrollRail);
         // Keep the scrollbar visible while interaction is in progress.
-        if (!PlatformHelper.IsDesktop)
-            _scrollbarHideCts?.Cancel();
+        ShowScrollRail();
         e.Handled = true;
     }
 
     private void OnProgressTrackPointerMoved(object? sender, PointerEventArgs e)
     {
-        if (!_isPressedOnTrack || _readerProgressTrack == null) return;
-        var y = e.GetPosition(_readerProgressTrack).Y;
+        if (!_isPressedOnTrack || _scrollRail == null) return;
+        DragRailTo(e.GetPosition(_scrollRail).Y);
+        e.Handled = true;
+    }
+
+    private void DragRailTo(double y)
+    {
+        if (_scrollRail == null) return;
 
         if (!_isDraggingProgressBar)
         {
             if (Math.Abs(y - _dragStartY) < 8.0) return;
             _isDraggingProgressBar = true;
-            BuildChapterMarkers();
+            ShowScrollRail(withMarks: true);
         }
 
-        _lastDragFraction = y / _readerProgressTrack.Bounds.Height;
+        _lastDragFraction = _scrollRail.FractionAt(y);
         ScrollToFraction(_lastDragFraction);
-
-        // Move thumb immediately for responsive feel while scroll catches up.
-        if (_readerProgressThumb != null)
-        {
-            var trackHeight = _readerProgressTrack.Bounds.Height;
-            var thumbHeight = _readerProgressThumb.Height;
-            var maxTop      = Math.Max(0, trackHeight - thumbHeight);
-            Canvas.SetTop(_readerProgressThumb, Math.Clamp(y - thumbHeight / 2, 0, maxTop));
-        }
-        e.Handled = true;
+        // Move the thumb immediately; content catches up when the drag ends.
+        _scrollRail.ThumbFraction = _lastDragFraction;
     }
 
     private void OnProgressTrackPointerReleased(object? sender, PointerReleasedEventArgs e)
@@ -1610,28 +1644,24 @@ public partial class MainView : UserControl
         if (_isDraggingProgressBar)
         {
             _isDraggingProgressBar = false;
-            if (_chapterMarkersCanvas != null)
-                _chapterMarkersCanvas.IsVisible = false;
             // Flag cleared first so ScrollToFraction takes the full EnsureChapterInWindow path.
             ScrollToFraction(_lastDragFraction);
         }
 
-        // Restart the auto-hide countdown after interaction ends.
-        if (!PlatformHelper.IsDesktop)
-            ShowScrollbarBriefly();
+        // Restart the fade countdown after interaction ends.
+        ShowScrollRail();
         e.Handled = true;
     }
 
     private void OnProgressTrackPointerCaptureLost(object? sender, PointerCaptureLostEventArgs e)
     {
         if (!_isPressedOnTrack) return;
+        var wasDragging = _isDraggingProgressBar;
         _isPressedOnTrack = false;
         _isDraggingProgressBar = false;
-        if (_chapterMarkersCanvas != null)
-            _chapterMarkersCanvas.IsVisible = false;
-        if (!PlatformHelper.IsDesktop)
-            ShowScrollbarBriefly();
-        ScrollToFraction(_lastDragFraction);
+        ShowScrollRail();
+        if (wasDragging)
+            ScrollToFraction(_lastDragFraction);
     }
 
     /// <summary>
@@ -1654,76 +1684,65 @@ public partial class MainView : UserControl
         }, TaskScheduler.Default);
     }
 
-    // ── Mobile scrollbar auto-hide ────────────────────────────────────────────
+    // ── Scroll rail fade ─────────────────────────────────────────────────────
 
-    private void OnListBoxTapped(object? sender, TappedEventArgs e) =>
-        ShowScrollbarBriefly();
+    private void OnListBoxTapped(object? sender, TappedEventArgs e) => ShowScrollRail();
 
-    private void ShowScrollbarBriefly()
+    private void OnProgressTrackPointerEntered(object? sender, PointerEventArgs e)
     {
-        if (_readerProgressTrack == null) return;
-        _readerProgressTrack.Opacity = 1;
-        if (!PlatformHelper.IsDesktop)
-            _readerProgressTrack.IsHitTestVisible = true;
-
-        _scrollbarHideCts?.Cancel();
-        _scrollbarHideCts = new CancellationTokenSource();
-        var cts = _scrollbarHideCts;
-
-        _ = Task.Delay(2000, cts.Token).ContinueWith(t =>
-        {
-            if (t.IsCanceled) return;
-            Dispatcher.UIThread.Post(() =>
-            {
-                if (!_isDraggingProgressBar && !_isPressedOnTrack && _readerProgressTrack != null)
-                {
-                    _readerProgressTrack.Opacity = 0;
-                    if (!PlatformHelper.IsDesktop)
-                        _readerProgressTrack.IsHitTestVisible = false;
-                }
-            });
-        }, TaskScheduler.Default);
+        if (PlatformHelper.IsDesktop)
+            ShowScrollRail();
     }
 
-    private void BuildChapterMarkers()
+    private void OnProgressTrackPointerExited(object? sender, PointerEventArgs e)
     {
-        if (_chapterMarkersCanvas == null || _readerProgressTrack == null || _paragraphs.Count == 0)
-            return;
+        if (PlatformHelper.IsDesktop && _scrollRail?.IsRevealed == true)
+            ShowScrollRail();
+    }
 
-        _chapterMarkersCanvas.Children.Clear();
+    /// <summary>
+    /// Shows the rail and restarts its fade countdown. Chapter lines stay until the whole rail has faded, so they
+    /// never leave ahead of the thumb.
+    /// </summary>
+    private void ShowScrollRail(bool withMarks = false)
+    {
+        if (_scrollRail == null) return;
 
-        var trackHeight = _readerProgressTrack.Bounds.Height;
-        var total       = (double)_paragraphs.Count;
-        const double LabelHalfHeight = 9.0; // half of approx label height for vertical centering
+        _scrollRail.ShowMarks = withMarks || (_scrollRail.IsRevealed && _scrollRail.ShowMarks);
+        _scrollRail.IsRevealed = true;
+        _scrollRail.IsHitTestVisible = true;
+        _railLastUsedTicks = Environment.TickCount64;
+        ScheduleRailFade(RailIdleMs);
+    }
 
-        for (var i = 0; i < _paragraphs.Count; i++)
+    // One pending check at a time: scroll events only move the timestamp, so they stay allocation-free.
+    private void ScheduleRailFade(long delayMs)
+    {
+        if (_railFadeScheduled) return;
+        _railFadeScheduled = true;
+        _ = Task.Delay((int)delayMs).ContinueWith(
+            _ => Dispatcher.UIThread.Post(FadeScrollRailIfIdle), TaskScheduler.Default);
+    }
+
+    private void FadeScrollRailIfIdle()
+    {
+        _railFadeScheduled = false;
+        if (_scrollRail == null) return;
+
+        var now = Environment.TickCount64;
+        if (_isPressedOnTrack || _isDraggingProgressBar || (PlatformHelper.IsDesktop && _scrollRail.IsPointerOver))
+            _railLastUsedTicks = now;
+
+        var remaining = _railLastUsedTicks + RailIdleMs - now;
+        if (remaining > 0)
         {
-            var p = _paragraphs[i];
-            if (!p.HasChapterDropCap) continue;
-
-            var fraction = i / total;
-            var top      = Math.Clamp(fraction * trackHeight - LabelHalfHeight, 0, trackHeight - LabelHalfHeight * 2);
-
-            var label = new Border
-            {
-                CornerRadius = new CornerRadius(4),
-                Background   = new SolidColorBrush(Color.FromArgb(0xCC, 0xA0, 0xA0, 0xA0)),
-                Padding      = new Thickness(5, 2),
-                Child        = new TextBlock
-                {
-                    Text       = p.ChapterDropCap!.Value.ToString(),
-                    FontSize   = 11,
-                    Foreground = Brushes.White,
-                    FontWeight = FontWeight.SemiBold,
-                }
-            };
-
-            Canvas.SetTop(label, top);
-            Canvas.SetRight(label, 0);
-            _chapterMarkersCanvas.Children.Add(label);
+            ScheduleRailFade(remaining);
+            return;
         }
 
-        _chapterMarkersCanvas.IsVisible = true;
+        _scrollRail.IsRevealed = false;
+        if (!PlatformHelper.IsDesktop)
+            _scrollRail.IsHitTestVisible = false;
     }
 
     // Bring each picker list's selected item into view when the flyout opens, so the current
@@ -2145,6 +2164,15 @@ public partial class MainView : UserControl
         for (var i = 0; i < _paragraphs.Count; i++)
             index[_paragraphs[i]] = i;
         _paragraphIndexByRef = index;
+
+        _chapterFirstIndex = new int[_chapterGroups.Count];
+        for (var i = 1; i < _chapterGroups.Count; i++)
+            _chapterFirstIndex[i] = _chapterFirstIndex[i - 1] + _chapterGroups[i - 1].Count;
+
+        double total = Math.Max(1, _paragraphs.Count);
+        _scrollRail?.SetChapters(_chapterGroups
+            .Select((group, i) => new ChapterRailLayout.Chapter(group[0].StartChapter, _chapterFirstIndex[i] / total))
+            .ToList());
     }
 
     /// <summary>
@@ -3766,18 +3794,16 @@ public partial class MainView : UserControl
 
         // Scroll track touch — handle drag directly via tunnel so Android pointer
         // capture on the track itself (unreliable) is never needed.
-        if (_readerProgressTrack != null && _readerProgressTrack.IsHitTestVisible)
+        if (_scrollRail != null && _scrollRail.IsHitTestVisible)
         {
-            var trackPt = e.GetPosition(_readerProgressTrack);
-            if (trackPt.X >= 0 && trackPt.Y >= 0 &&
-                trackPt.X <= _readerProgressTrack.Bounds.Width &&
-                trackPt.Y <= _readerProgressTrack.Bounds.Height)
+            var railPt = e.GetPosition(_scrollRail);
+            if (_scrollRail.HitTest(railPt))
             {
                 MarginLog("ACTIVATE scrollbar drag");
                 _isTouchPanningScrollbar = true;
                 _isPressedOnTrack = true;
-                _dragStartY = trackPt.Y;
-                _scrollbarHideCts?.Cancel();
+                _dragStartY = railPt.Y;
+                ShowScrollRail();
                 _touchVelocity.Reset();
                 e.Pointer.Capture(_inkAreaGrid);
                 e.Handled = true;
@@ -3893,27 +3919,8 @@ public partial class MainView : UserControl
 
         if (_isTouchPanningScrollbar)
         {
-            if (e.Pointer.Type != PointerType.Touch || _readerProgressTrack == null) return;
-            var trackPt = e.GetPosition(_readerProgressTrack);
-            var fraction = Math.Clamp(trackPt.Y / _readerProgressTrack.Bounds.Height, 0, 1);
-
-            if (!_isDraggingProgressBar && Math.Abs(trackPt.Y - _dragStartY) >= 8.0)
-            {
-                _isDraggingProgressBar = true;
-                BuildChapterMarkers();
-            }
-
-            if (_isDraggingProgressBar)
-            {
-                _lastDragFraction = fraction;
-                ScrollToFraction(_lastDragFraction);
-                if (_readerProgressThumb != null)
-                {
-                    var maxTop = Math.Max(0, _readerProgressTrack.Bounds.Height - _readerProgressThumb.Height);
-                    Canvas.SetTop(_readerProgressThumb, fraction * maxTop);
-                }
-            }
-
+            if (e.Pointer.Type != PointerType.Touch || _scrollRail == null) return;
+            DragRailTo(e.GetPosition(_scrollRail).Y);
             e.Handled = true;
             return;
         }
@@ -4030,10 +4037,8 @@ public partial class MainView : UserControl
             _isTouchPanningScrollbar = false;
             _isPressedOnTrack = false;
             _isDraggingProgressBar = false;
-            if (_chapterMarkersCanvas != null)
-                _chapterMarkersCanvas.IsVisible = false;
             e.Pointer.Capture(null);
-            ShowScrollbarBriefly();
+            ShowScrollRail();
             // Flag cleared first so ScrollToFraction takes the full EnsureChapterInWindow path.
             ScrollToFraction(_lastDragFraction);
             return;

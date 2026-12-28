@@ -919,43 +919,31 @@
             </ScrollViewer>
 
             <!--  Custom scrollbar — pinned to viewport right edge, outside horizontal scroll container.  -->
-            <Border
-                Background="#15808080"
+            <!--  Floats over the text. Wide for its curtain; only a 12dip edge strip and the thumb are hit-testable.  -->
+            <controls:ChapterScrollRail
                 Cursor="Arrow"
+                CurtainBrush="{DynamicResource ThemeBackgroundBrush}"
                 Grid.Row="2"
                 HorizontalAlignment="Right"
+                MarkBrush="#8C8C8C"
                 PointerCaptureLost="OnProgressTrackPointerCaptureLost"
+                PointerEntered="OnProgressTrackPointerEntered"
+                PointerExited="OnProgressTrackPointerExited"
                 PointerMoved="OnProgressTrackPointerMoved"
                 PointerPressed="OnProgressTrackPointerPressed"
                 PointerReleased="OnProgressTrackPointerReleased"
+                ThumbBrush="{DynamicResource M3PrimaryBrush}"
+                ThumbTextBrush="{DynamicResource M3OnPrimaryBrush}"
                 VerticalAlignment="Stretch"
-                Width="12"
+                Width="72"
                 ZIndex="20"
-                x:Name="ReaderProgressTrack">
-                <Canvas>
-                    <Border
-                        Background="{DynamicResource ThemeAccentBrush}"
-                        Canvas.Left="2"
-                        Canvas.Top="0"
-                        CornerRadius="4"
-                        Height="40"
-                        Opacity="0.55"
-                        Width="8"
-                        x:Name="ReaderProgressThumb" />
-                </Canvas>
-            </Border>
-
-            <!--  Chapter markers — shown to the left of the scrollbar while dragging the thumb.  -->
-            <Canvas
-                Grid.Row="2"
-                HorizontalAlignment="Right"
-                IsHitTestVisible="False"
-                IsVisible="False"
-                Margin="0,0,14,0"
-                VerticalAlignment="Stretch"
-                Width="52"
-                ZIndex="19"
-                x:Name="ChapterMarkersCanvas" />
+                x:Name="ReaderScrollRail">
+                <controls:ChapterScrollRail.Transitions>
+                    <Transitions>
+                        <DoubleTransition Duration="0:0:0.25" Property="Opacity" />
+                    </Transitions>
+                </controls:ChapterScrollRail.Transitions>
+            </controls:ChapterScrollRail>
 
             <!--
                 Debug-only minimap: proportional whole-book strip showing loaded/unloaded
