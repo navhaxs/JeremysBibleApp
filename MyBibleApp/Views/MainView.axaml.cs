@@ -410,6 +410,14 @@ public partial class MainView : UserControl
         OnIsVisibleChanged(IsVisible);
     }
 
+    // Scrollbar thumb: text loads once it has stopped moving for this long.
+    private static readonly TimeSpan ThumbRestDelay = TimeSpan.FromMilliseconds(100);
+    private const double ThumbRestSlop = 4;
+    private DispatcherTimer? _thumbRestTimer;
+    private double _thumbRestY;
+    private int _readingLineRequest; // drops a positioning that a later one has overtaken
+    private DispatcherTimer? _topCacheCatchUpTimer;
+
     private void OnLoaded(object? sender, RoutedEventArgs e)
     {
         _paragraphList  = this.FindControl<ListBox>("ParagraphList");
@@ -873,7 +881,10 @@ public partial class MainView : UserControl
 
         var now = Environment.TickCount64;
         if (!_topCacheDirty && now - _lastTopCacheRebuildTicks < TopCacheRebuildThrottleMs)
+        {
+            ScheduleTopCacheCatchUp();
             return;
+        }
 
         _topCacheDirty = false;
         _lastTopCacheRebuildTicks = now;
@@ -881,6 +892,26 @@ public partial class MainView : UserControl
         RebuildParagraphTopCache();
         if (sw.ElapsedMilliseconds > 5 && EnableScrollDebugLogging)
             Console.WriteLine($"[{ScrollLogTag}] RebuildParagraphTopCache took {sw.ElapsedMilliseconds}ms");
+    }
+
+    // A skipped rebuild must still happen. A pass that applies a scroll correction is measured against the old
+    // arrangement, and if it is the last one the throttle lets through, ink stays off by the whole correction.
+    private void ScheduleTopCacheCatchUp()
+    {
+        if (_topCacheCatchUpTimer == null)
+        {
+            _topCacheCatchUpTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(TopCacheRebuildThrottleMs) };
+            _topCacheCatchUpTimer.Tick += (_, _) =>
+            {
+                _topCacheCatchUpTimer!.Stop();
+                _lastTopCacheRebuildTicks = Environment.TickCount64;
+                RebuildParagraphTopCache();
+                _inkOverlay?.Refresh();
+            };
+        }
+
+        if (!_topCacheCatchUpTimer.IsEnabled)
+            _topCacheCatchUpTimer.Start();
     }
 
     private void ApplyPendingTopCompensation()
@@ -915,6 +946,7 @@ public partial class MainView : UserControl
             var newOff = sv.Offset.Y + delta;
             DbgLog($"  ↳ up-compensate    Δ=+{delta:F1}px  off:{sv.Offset.Y:F0}→{newOff:F0}  (anchor Δ)");
             _isApplyingWindowCompensation = true;
+            _lastScrollOffset += delta; // keeping the text still is not scrolling: don't reveal the rail for it
             sv.Offset = new Vector(sv.Offset.X, newOff);
             _isApplyingWindowCompensation = false;
 
@@ -1200,6 +1232,8 @@ public partial class MainView : UserControl
                 if (_paragraphScrollViewer != null)
                     _inkOverlay?.UpdateScrollOffset(_paragraphScrollViewer.Offset.Y);
                 RefreshReaderProgress();
+                _lastScrollOffset = _paragraphScrollViewer?.Offset.Y ?? 0; // the restore was not the user scrolling
+                LoadNeighbours(); // the jump built only the target, and no scroll event is coming to ask for more
                 if (DataContext is ScriptureViewModel vm)
                     vm.AppVM.AppendSyncDebugLog("[Scroll] Suppress flags cleared");
             }, DispatcherPriority.Loaded);
@@ -1463,7 +1497,8 @@ public partial class MainView : UserControl
             _scrollRail.ThumbFraction = fraction;
         }
 
-        if (_suppressReaderProgressSync) return;
+        // While the thumb is held the header names where it points (ShowDragReference), not what is on screen.
+        if (_suppressReaderProgressSync || _isDraggingProgressBar) return;
 
         if (topParagraph == null) return;
 
@@ -1527,34 +1562,45 @@ public partial class MainView : UserControl
         return Math.Clamp(fraction, 0, 1);
     }
 
-    /// <summary>Scrolls so the reading line for <paramref name="fraction"/> lands where the thumb was released.</summary>
+    private int ParagraphIndexAt(double fraction) =>
+        Math.Clamp((int)(fraction * _paragraphs.Count), 0, _paragraphs.Count - 1);
+
+    /// <summary>Scrolls so the reading line for <paramref name="fraction"/> lands where the thumb points.</summary>
     private async Task ScrollReadingLineToAsync(double fraction)
     {
         if (_paragraphList == null || _paragraphs.Count == 0) return;
 
-        var position = fraction * _paragraphs.Count;
-        var index = Math.Clamp((int)position, 0, _paragraphs.Count - 1);
-        EnsureChapterInWindow(_paragraphs[index].StartChapter);
+        var request = ++_readingLineRequest;
+        var index = ParagraphIndexAt(fraction);
+        EnsureParagraphInWindow(index, fraction);
 
-        ListBoxItem? item = null;
-        for (var attempt = 0; attempt < 5 && item == null; attempt++)
+        for (var attempt = 0; attempt < 5; attempt++)
         {
             var windowIndex = index - _chapterFirstIndex[_windowStart];
             if (windowIndex < 0 || windowIndex >= _windowedItems.Count) return;
             _paragraphList.ScrollIntoView(windowIndex);
             await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Loaded);
-            item = _paragraphList.ContainerFromIndex(index - _chapterFirstIndex[_windowStart]) as ListBoxItem;
+            if (request != _readingLineRequest) return; // the thumb has moved on since
+            if (TryPlaceReadingLine(fraction)) break;
         }
+    }
 
+    /// <summary>Positions an already-built paragraph on the reading line. False if it has no container yet.</summary>
+    private bool TryPlaceReadingLine(double fraction)
+    {
         EnsureScrollTrackingAttached();
-        if (item == null || _paragraphScrollViewer == null) return;
-        if (item.TranslatePoint(default, _paragraphScrollViewer)?.Y is not { } top) return;
+        if (_paragraphList == null || _paragraphScrollViewer == null) return false;
 
-        var within = Math.Clamp(position - index, 0, 1) * item.Bounds.Height;
+        var index = ParagraphIndexAt(fraction);
+        if (_paragraphList.ContainerFromIndex(index - _chapterFirstIndex[_windowStart]) is not ListBoxItem item) return false;
+        if (item.TranslatePoint(default, _paragraphScrollViewer)?.Y is not { } top) return false;
+
+        var within = Math.Clamp(fraction * _paragraphs.Count - index, 0, 1) * item.Bounds.Height;
         var desired = _paragraphScrollViewer.Offset.Y + top + within -
                       fraction * _paragraphScrollViewer.Viewport.Height;
         var max = Math.Max(0, _paragraphScrollViewer.Extent.Height - _paragraphScrollViewer.Viewport.Height);
         _paragraphScrollViewer.Offset = new Vector(_paragraphScrollViewer.Offset.X, Math.Clamp(desired, 0, max));
+        return true;
     }
 
     private void ScrollToFraction(double fraction)
@@ -1562,35 +1608,27 @@ public partial class MainView : UserControl
         if (_paragraphList == null || _paragraphs.Count == 0) return;
         fraction = Math.Clamp(fraction, 0, 1);
 
-        // During drag: lightweight path — advance virtual scroll offset without loading chapters.
-        // Avoids expensive EnsureChapterInWindow on every pointer-move event (~60 fps).
-        // Content loads once on pointer release when _isDraggingProgressBar is cleared first.
         if (_isDraggingProgressBar && _paragraphScrollViewer != null && _virtualHeights.Length > 0)
         {
-            var scrollable = Math.Max(0, _paragraphScrollViewer.Extent.Height - _paragraphScrollViewer.Viewport.Height);
-            if (scrollable > 0)
-            {
-                var dragIdx = (int)(fraction * (_paragraphs.Count - 1));
-                var targetChapterIdx = _paragraphs[dragIdx].StartChapter - 1; // 0-based
-                var virtualY = 0.0;
-                for (var i = 0; i < Math.Min(targetChapterIdx, _virtualHeights.Length); i++)
-                    virtualY += _virtualHeights[i];
-                _paragraphScrollViewer.Offset = new Avalonia.Vector(0, Math.Min(virtualY, scrollable));
-            }
+            FollowThumb(fraction);
             return;
         }
 
+        _thumbRestTimer?.Stop();
+
         if (fraction <= 0 && _paragraphScrollViewer != null)
         {
-            EnsureChapterInWindow(1);
+            _readingLineRequest++;
+            EnsureParagraphInWindow(0, 0);
             _paragraphScrollViewer.Offset = new Avalonia.Vector(0, 0);
             return;
         }
 
         if (fraction >= 1 && _paragraphScrollViewer != null)
         {
-            var lastChapter = _chapterGroups.Count;
-            EnsureChapterInWindow(lastChapter);
+            _readingLineRequest++;
+            EnsureParagraphInWindow(_paragraphs.Count - 1, 1);
+            _paragraphList.UpdateLayout(); // the extent below must include what was just built
             var scrollableHeight = _paragraphScrollViewer.Extent.Height - _paragraphScrollViewer.Viewport.Height;
             if (scrollableHeight > 0)
                 _paragraphScrollViewer.Offset = new Avalonia.Vector(0, scrollableHeight);
@@ -1598,6 +1636,65 @@ public partial class MainView : UserControl
         }
 
         _ = ScrollReadingLineToAsync(fraction);
+    }
+
+    /// <summary>
+    /// Thumb held: never builds anything, so dragging stays smooth. Text that is already loaded follows the thumb;
+    /// elsewhere the scroll position moves to the chapter's estimated place and the thumb-rest timer loads it.
+    /// </summary>
+    private void FollowThumb(double fraction)
+    {
+        var index = ParagraphIndexAt(fraction);
+        ShowDragReference(index);
+        _readingLineRequest++;
+
+        if (IsLoadedFor(index, fraction) && TryPlaceReadingLine(fraction)) return;
+
+        var sv = _paragraphScrollViewer!;
+        var scrollable = Math.Max(0, sv.Extent.Height - sv.Viewport.Height);
+        if (scrollable <= 0) return;
+
+        var targetChapterIdx = _paragraphs[index].StartChapter - 1; // 0-based
+        var virtualY = 0.0;
+        for (var i = 0; i < Math.Min(targetChapterIdx, _virtualHeights.Length); i++)
+            virtualY += _virtualHeights[i];
+        sv.Offset = new Avalonia.Vector(0, Math.Min(virtualY, scrollable));
+    }
+
+    private void ShowDragReference(int index)
+    {
+        if (DataContext is not ScriptureViewModel vm) return;
+
+        // Headings carry the previous verse number, so name the first verse text at or after the spot.
+        var paragraph = _paragraphs[index];
+        for (var i = index; i < _paragraphs.Count && _paragraphs[i].StartChapter == paragraph.StartChapter; i++)
+        {
+            if (!_paragraphs[i].IsBodyText) continue;
+            paragraph = _paragraphs[i];
+            break;
+        }
+
+        vm.Header = $"{vm.BookTitle} {paragraph.StartChapter}:{paragraph.StartVerse}";
+    }
+
+    // Restarted only by real movement: a resting finger still jitters by a pixel or two.
+    private void ArmThumbRest(double y)
+    {
+        if (_thumbRestTimer is { IsEnabled: true } && Math.Abs(y - _thumbRestY) < ThumbRestSlop) return;
+
+        _thumbRestY = y;
+        if (_thumbRestTimer == null)
+        {
+            _thumbRestTimer = new DispatcherTimer { Interval = ThumbRestDelay };
+            _thumbRestTimer.Tick += (_, _) =>
+            {
+                _thumbRestTimer!.Stop();
+                if (_isDraggingProgressBar) _ = ScrollReadingLineToAsync(_lastDragFraction);
+            };
+        }
+
+        _thumbRestTimer.Stop();
+        _thumbRestTimer.Start();
     }
 
     private void OnProgressTrackPointerPressed(object? sender, PointerPressedEventArgs e)
@@ -1630,8 +1727,9 @@ public partial class MainView : UserControl
         }
 
         _lastDragFraction = _scrollRail.FractionAt(y);
+        ArmThumbRest(y);
         ScrollToFraction(_lastDragFraction);
-        // Move the thumb immediately; content catches up when the drag ends.
+        // Move the thumb immediately; content catches up when it rests or is released.
         _scrollRail.ThumbFraction = _lastDragFraction;
     }
 
@@ -1644,8 +1742,8 @@ public partial class MainView : UserControl
         if (_isDraggingProgressBar)
         {
             _isDraggingProgressBar = false;
-            // Flag cleared first so ScrollToFraction takes the full EnsureChapterInWindow path.
-            ScrollToFraction(_lastDragFraction);
+            // Flag cleared first so ScrollToFraction loads what is missing.
+            ReleaseThumb();
         }
 
         // Restart the fade countdown after interaction ends.
@@ -1661,14 +1759,25 @@ public partial class MainView : UserControl
         _isDraggingProgressBar = false;
         ShowScrollRail();
         if (wasDragging)
-            ScrollToFraction(_lastDragFraction);
+            ReleaseThumb();
+    }
+
+    private void ReleaseThumb()
+    {
+        ScrollToFraction(_lastDragFraction);
+        // The thumb may already rest where it was released, so nothing may scroll to trigger these.
+        Dispatcher.UIThread.Post(() =>
+        {
+            RefreshReaderProgress();
+            LoadNeighbours();
+        }, DispatcherPriority.Background);
     }
 
     /// <summary>
-    /// Fires the window extend/bounds checks suppressed during thumb drag.
-    /// Called from all scrollbar pointer-release paths.
+    /// Runs the window extend/trim checks without waiting for a scroll event: after a thumb release or a restored
+    /// position, where the offset may not change again.
     /// </summary>
-    private void FireWindowChecksAfterScrollbarRelease()
+    private void LoadNeighbours()
     {
         if (_isAdjustingWindow) return;
         CheckWindowExtend();
@@ -2017,7 +2126,9 @@ public partial class MainView : UserControl
         if (target == null)
             return;
 
-        EnsureChapterInWindow(target.StartChapter);
+        var targetIndex = FindParagraphIndex(target);
+        _readingLineRequest++;
+        EnsureParagraphInWindow(targetIndex, 0);
 
         // Retry loop: re-issue ScrollIntoView on each attempt so that it fires after
         // the ListBox has applied a newly-changed ItemsSource (book navigation) and
@@ -2025,11 +2136,11 @@ public partial class MainView : UserControl
         ListBoxItem? item = null;
         for (var attempt = 0; attempt < 5 && item == null; attempt++)
         {
-            _paragraphList.ScrollIntoView(target);
+            var windowIndex = targetIndex - _chapterFirstIndex[_windowStart];
+            if (windowIndex < 0 || windowIndex >= _windowedItems.Count) return;
+            _paragraphList.ScrollIntoView(windowIndex);
             await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Loaded);
-            item = _paragraphList.GetVisualDescendants()
-                .OfType<ListBoxItem>()
-                .FirstOrDefault(x => ReferenceEquals(x.DataContext, target));
+            item = _paragraphList.ContainerFromIndex(targetIndex - _chapterFirstIndex[_windowStart]) as ListBoxItem;
         }
 
         if (item == null)
@@ -3033,12 +3144,43 @@ public partial class MainView : UserControl
         return endIdx;
     }
 
-    /// <summary>
-    /// Synchronously repositions the window so the given chapter is realized.
-    /// Called before ScrollIntoView jumps to a target outside the current window.
-    /// </summary>
     private void EnsureChapterInWindow(int chapter)
     {
+        if (chapter < 1 || chapter > _chapterFirstIndex.Length) return;
+        EnsureParagraphInWindow(_chapterFirstIndex[chapter - 1], 0);
+    }
+
+    /// <summary>Whether everything on screen around a paragraph at that height is already built.</summary>
+    private bool IsLoadedFor(int paragraphIndex, double screenFraction)
+    {
+        var groupIdx = _paragraphs[paragraphIndex].StartChapter - 1;
+        if (groupIdx < 0 || groupIdx >= _chapterGroups.Count) return false;
+        if (IsInfiniteScrollDisabled) return _windowStart == groupIdx && _windowEnd == groupIdx + 1;
+
+        var (start, end) = JumpChapters(groupIdx, paragraphIndex, screenFraction);
+        return start >= _windowStart && end <= _windowEnd;
+    }
+
+    private (int Start, int End) JumpChapters(int groupIdx, int paragraphIndex, double screenFraction)
+    {
+        var viewport = _paragraphScrollViewer?.Viewport.Height ?? 0;
+        return JumpWindow.Chapters(
+            _chapterGroups.Select(g => g.Count).ToList(),
+            groupIdx,
+            paragraphIndex - _chapterFirstIndex[groupIdx],
+            screenFraction,
+            viewport > 0 ? viewport : 800);
+    }
+
+    /// <summary>
+    /// Synchronously loads whole chapters so that the screen can be filled with the paragraph
+    /// <paramref name="screenFraction"/> of the way down it. Called before positioning on a jump target. Only those
+    /// chapters are built; the neighbours follow through the scroll-driven checks.
+    /// </summary>
+    private void EnsureParagraphInWindow(int paragraphIndex, double screenFraction)
+    {
+        if (paragraphIndex < 0 || paragraphIndex >= _paragraphs.Count) return;
+        var chapter = _paragraphs[paragraphIndex].StartChapter;
         var groupIdx = chapter - 1;
         if (groupIdx < 0 || groupIdx >= _chapterGroups.Count) return;
 
@@ -3078,8 +3220,24 @@ public partial class MainView : UserControl
             return;
         }
 
-        // Check if already in window.
-        if (groupIdx >= _windowStart && groupIdx < _windowEnd) return;
+        var (start, end) = JumpChapters(groupIdx, paragraphIndex, screenFraction);
+        if (start >= _windowStart && end <= _windowEnd) return;
+
+        // Only more below is wanted: add it and leave what is on screen alone.
+        if (groupIdx >= _windowStart && groupIdx < _windowEnd && start >= _windowStart)
+        {
+            _isAdjustingWindow = true;
+            try
+            {
+                while (_windowEnd < end)
+                    ExtendWindowDown(1); // one chapter per call
+            }
+            finally
+            {
+                _isAdjustingWindow = false;
+            }
+            return;
+        }
 
         _isAdjustingWindow = true;
         ClearPendingUpExtend();
@@ -3096,18 +3254,15 @@ public partial class MainView : UserControl
                 _scrollMinimap?.FlashChapter(i + 1, entered: false);
             }
 
-            // Rebuild window centered on target chapter.
+            // Rebuild the window around the target.
             _windowedItems.Clear();
             _chapterStartY.Clear();
             _chapterLocalTops.Clear();
 
-            // Load target chapter + 2 either side (for buffer).
-            _windowStart = Math.Max(0, groupIdx - 2);
-            _windowEnd   = _windowStart;
+            _windowStart = start;
+            _windowEnd   = start;
 
-            var targetEnd = Math.Min(_chapterGroups.Count, groupIdx + 3);
-
-            while (_windowEnd < targetEnd)
+            while (_windowEnd < end)
             {
                 var ch = _windowEnd + 1;
                 _windowedItems.AddRange(_chapterGroups[_windowEnd].Select(PrepareForDisplay));
@@ -4042,8 +4197,8 @@ public partial class MainView : UserControl
             _isDraggingProgressBar = false;
             e.Pointer.Capture(null);
             ShowScrollRail();
-            // Flag cleared first so ScrollToFraction takes the full EnsureChapterInWindow path.
-            ScrollToFraction(_lastDragFraction);
+            // Flag cleared first so ScrollToFraction takes the loading path.
+            ReleaseThumb();
             return;
         }
 

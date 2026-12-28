@@ -14,7 +14,7 @@ namespace MyBibleApp.UiTests;
 
 public class ChapterScrollRailTests
 {
-    private sealed record Reader(MainWindow Window, MainView Main, ChapterScrollRail Rail)
+    internal sealed record Reader(MainWindow Window, MainView Main, ChapterScrollRail Rail)
     {
         public ScrollViewer Scroll => Main.FindByName<ListBox>("ParagraphList")!.Find<ScrollViewer>()!;
 
@@ -93,7 +93,7 @@ public class ChapterScrollRailTests
         }
     }
 
-    private static Reader Open(string book, int chapter, bool infiniteScroll = true)
+    internal static Reader Open(string book, int chapter, bool infiniteScroll = true)
     {
         var window = UiTestHelpers.OpenMainWindow(390, 844);
         var main = window.FindByName<MainView>("MainView")!;

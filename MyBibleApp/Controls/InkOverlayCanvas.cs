@@ -118,6 +118,9 @@ public class InkOverlayCanvas : Control
 
     private List<InkOverlayCanvas>? _renderSlaves;
 
+    /// <summary>Redraw after the paragraph positions that strokes are anchored to have changed.</summary>
+    public void Refresh() => Redraw();
+
     /// <summary>Register a slave canvas that should be invalidated whenever this canvas redraws.</summary>
     public void RegisterSlave(InkOverlayCanvas slave) =>
         (_renderSlaves ??= new()).Add(slave);
