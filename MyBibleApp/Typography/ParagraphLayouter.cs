@@ -29,6 +29,11 @@ public static partial class ParagraphLayouter
     // Three ems. Less room than this and an indent, or text beside the chapter number, is given up.
     private const double MinLineWidth = 3 * BodySize;
 
+    private const char NarrowNoBreakSpace = '\u202F';
+
+    /// <summary>How wide the space after a verse number is, as a part of the text size.</summary>
+    private const double NarrowSpaceWidth = 0.125;
+
     private static readonly OpenTypeTag SmallCapsTag = OpenTypeTag.Parse("smcp");
     private static readonly FontFeatureCollection SmallCapsFeature = [FontFeature.Parse("smcp")];
 
@@ -303,6 +308,7 @@ public static partial class ParagraphLayouter
             else
             {
                 AddVerseNumbers(special, text, typeface, setting, style);
+                AddNarrowSpaces(special, text, typeface, setting);
                 AddSmallCapitals(special, text, typeface, setting, brush);
                 special.Sort((a, b) => a.Start.CompareTo(b.Start));
             }
@@ -352,9 +358,28 @@ public static partial class ParagraphLayouter
             {
                 properties ??= new GenericTextRunProperties(new Typeface(typeface.FontFamily, FontStyle.Normal, typeface.Weight),
                     setting.Size, foregroundBrush: style.Muted);
-                special.Add(new Run(match.Index, text.AsMemory(match.Index, match.Length), properties));
+                special.Add(new Run(match.Index, text.AsMemory(match.Index, match.Length - 1), properties));
             }
         }
+
+        // Not every reading font has the narrow no-break space, and one from another font would move the line. An
+        // ordinary no-break space, which they all have, is drawn as small as it takes to be as wide.
+        private static void AddNarrowSpaces(List<Run> special, string text, Typeface typeface, Setting setting)
+        {
+            TextRunProperties? properties = null;
+            for (var i = text.IndexOf(NarrowNoBreakSpace); i >= 0; i = text.IndexOf(NarrowNoBreakSpace, i + 1))
+            {
+                properties ??= new GenericTextRunProperties(typeface, setting.Size * NarrowSpaceScale(typeface));
+                special.Add(new Run(i, "\u00A0".AsMemory(), properties));
+            }
+        }
+
+        private static double NarrowSpaceScale(Typeface typeface) =>
+            FontManager.Current.TryGetGlyphTypeface(typeface, out var face)
+            && face.CharacterToGlyphMap.TryGetGlyph('\u00A0', out var glyph)
+            && face.TryGetHorizontalGlyphAdvance(glyph, out var advance) && advance > 0
+                ? NarrowSpaceWidth * face.Metrics.DesignEmHeight / advance
+                : 0.5;
 
         // The font's own small capitals replace lowercase letters. Without them, capitals are drawn smaller.
         private static void AddSmallCapitals(List<Run> special, string text, Typeface typeface, Setting setting, IBrush brush)

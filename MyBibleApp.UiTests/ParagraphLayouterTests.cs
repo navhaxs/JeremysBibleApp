@@ -287,6 +287,38 @@ public class ParagraphLayouterTests
         }
     });
 
+    public static TheoryData<string> FontIds => new(ReadingFont.All.Select(f => f.Id));
+
+    // Not every font has the narrow no-break space of the text. A stand-in font for it would move the line.
+    [Theory]
+    [MemberData(nameof(FontIds))]
+    public Task Numbered_Lines_Use_Only_The_Reading_Font_And_Keep_The_Baseline(string fontId) => Ui(() =>
+    {
+        var font = ReadingFont.GetById(fontId);
+        foreach (var kind in new[] { TypographyKind.Prose, TypographyKind.Superscription, TypographyKind.SectionHeading })
+        {
+            var plain = L(P(kind, "Hear me."), 400, font).Lines.Single();
+            var numbered = L(P(kind, "¹²\u202FHear me. ¹³-¹⁴\u202FSing."), 400, font).Lines.Single();
+
+            Assert.Equal(BaselineOf(plain), BaselineOf(numbered), 0.01);
+            Assert.Equal(plain.Line.Height, numbered.Line.Height, 0.01);
+
+            var own = new[] { FontStyle.Normal, FontStyle.Italic }.SelectMany(style =>
+                    new[] { FontWeight.Normal, FontWeight.Bold }.Select(weight => new Typeface(font.Family, style, weight)))
+                .Select(t => FontManager.Current.TryGetGlyphTypeface(t, out var face) ? face : null).ToList();
+            foreach (var run in numbered.Line.TextRuns.OfType<ShapedTextRun>())
+            {
+                Assert.True(own.Contains(run.GlyphRun.GlyphTypeface),
+                    $"{kind}: '{run.Text}' is drawn in {run.GlyphRun.GlyphTypeface.FamilyName}");
+                Assert.DoesNotContain(run.GlyphRun.GlyphInfos, g => g.GlyphIndex == 0);
+            }
+
+            // The space is there, about as wide in every font, and holds one text position.
+            var gap = numbered.Line.GetTextBounds(2, 1).Single().Rectangle.Width;
+            Assert.Equal(0.125 * numbered.Line.TextRuns[0].Properties!.FontRenderingEmSize, gap, 0.05);
+        }
+    });
+
     [Fact]
     public Task Cross_Reference_Has_Link_Areas() => Ui(() =>
     {
