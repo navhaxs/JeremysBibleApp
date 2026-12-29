@@ -1970,6 +1970,24 @@ public partial class MainView : UserControl
         flyout.HorizontalOffset = desiredLeft - buttonLeft;
     }
 
+    // Keep the app menu above the system navigation bar. The popup covers the whole window, which on Android
+    // runs edge-to-edge, so a tall menu (phones) ran under the bar. Cap its height to the room between the
+    // button and the bottom safe area; the menu scrolls inside that.
+    private const double AppMenuBottomMarginDip = 12;
+
+    private void OnAppMenuFlyoutOpening(object? sender, EventArgs e)
+    {
+        if (sender is not Flyout { Content: ScrollViewer scroll } || _appMenuButton == null) return;
+
+        var top = TopLevel.GetTopLevel(this);
+        if (top == null) return;
+
+        var buttonBottom = _appMenuButton.TranslatePoint(new Point(0, _appMenuButton.Bounds.Height), top)?.Y ?? 0;
+        var bottomInset = top.InsetsManager?.SafeAreaPadding.Bottom ?? 0;
+        var available = top.Bounds.Height - buttonBottom - bottomInset - AppMenuBottomMarginDip;
+        scroll.MaxHeight = Math.Max(160, available);
+    }
+
     private Flyout? _lookupFlyout;
 
     // Attach the flyout when wide, detach it when narrow. Button.Flyout opens itself on click, so detaching

@@ -494,7 +494,11 @@
                             Kind="Menu"
                             Width="20" />
                         <Button.Flyout>
-                            <Flyout Placement="BottomEdgeAlignedLeft">
+                            <Flyout Opening="OnAppMenuFlyoutOpening" Placement="BottomEdgeAlignedLeft">
+                                <ScrollViewer
+                                    HorizontalScrollBarVisibility="Disabled"
+                                    VerticalScrollBarVisibility="Auto"
+                                    x:Name="AppMenuScroll">
                                 <StackPanel
                                     Margin="4"
                                     MinWidth="200"
@@ -690,6 +694,7 @@
                                             Padding="10,6" />
                                     </StackPanel>
                                 </StackPanel>
+                                </ScrollViewer>
                             </Flyout>
                         </Button.Flyout>
                     </Button>
