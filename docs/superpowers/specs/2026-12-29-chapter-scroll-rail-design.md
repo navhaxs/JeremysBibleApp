@@ -10,7 +10,7 @@ While scrolling a long book (Psalms), one bordered chip per chapter piles up int
   previous line are skipped.
 - Grey chapter numbers with no border, at least 18 dip apart. Chapter 1 and the last chapter get first pick,
   then multiples of 50, 10, 5, then the rest. A numbered chapter has a longer line.
-- A thumb pill pointing right shows the current chapter. Numbers it covers are hidden.
+- A thumb pill pointing right shows the current chapter. It is painted over the numbers; none are hidden for it.
 - The rail floats over the text with no painted track. Behind the lines and numbers is a curtain in the page
   colour, clear on the text side and nearly solid at the edge. Text margins are unchanged.
 - Lines and numbers show only while dragging the thumb or panning fast (the existing trigger).

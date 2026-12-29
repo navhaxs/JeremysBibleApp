@@ -155,7 +155,7 @@ public sealed class ChapterScrollRail : Control, ICustomHitTest
         if (ShowMarks)
         {
             DrawCurtain(context);
-            DrawMarks(context, thumb);
+            DrawMarks(context);
         }
 
         DrawThumb(context, thumb);
@@ -176,7 +176,7 @@ public sealed class ChapterScrollRail : Control, ICustomHitTest
         context.FillRectangle(fade, new Rect(Bounds.Size));
     }
 
-    private void DrawMarks(DrawingContext context, Rect thumb)
+    private void DrawMarks(DrawingContext context)
     {
         if (MarkBrush is not { } brush) return;
 
@@ -187,8 +187,8 @@ public sealed class ChapterScrollRail : Control, ICustomHitTest
             var length = mark.Labelled ? 11 : 6;
             context.FillRectangle(brush, new Rect(Bounds.Width - 4 - length, mark.Y, length, 1));
 
-            // A number the thumb is sitting on would only peek out around it.
-            if (!mark.Labelled || Math.Abs(mark.Y - thumb.Center.Y) < ChapterRailLayout.LabelGap) continue;
+            // Numbers under the thumb are drawn too: it is painted afterwards and simply covers them.
+            if (!mark.Labelled) continue;
 
             var text = Text(mark.Number, 10.5, FontWeight.Normal, brush);
             context.DrawText(text, new Point(Bounds.Width - 19 - text.Width, mark.Y - text.Height / 2));
