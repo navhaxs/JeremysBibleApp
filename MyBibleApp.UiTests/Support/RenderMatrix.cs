@@ -29,6 +29,9 @@ public static class RenderMatrix
     public static IReadOnlyList<RenderState> States { get; } =
     [
         new("reading", _ => { }),
+        new("psalm", w => ShowPassage(w, "Psalms", 25)),
+        new("book-start", w => ShowPassage(w, "Psalms", 1)),
+        new("drop-cap", w => ShowPassage(w, "John", 3)),
         new("picker", w =>
         {
             w.ClickAt(HeaderPoint(w));
@@ -103,6 +106,25 @@ public static class RenderMatrix
         {
             try { window?.Close(); } catch { /* best effort */ }
         }
+    }
+
+    private static void ShowPassage(MainWindow w, string book, int chapter)
+    {
+        var main = Need<MainView>(w, "MainView");
+        WaitFor(w, "the first chapter", () => ReaderTestActions.HeaderText(w) == "Genesis 1:1"
+            && ReaderTestActions.Realized(main).Any(x => x.Item.Bounds.Height > 0));
+
+        // The picker helper only works at phone width: navigate there, then give the window its size back.
+        var (width, height) = (w.Width, w.Height);
+        (w.Width, w.Height) = (390, 844);
+        UiTestHelpers.Settle();
+        ReaderTestActions.GoTo(w, main, book, chapter);
+        (w.Width, w.Height) = (width, height);
+        UiTestHelpers.Settle();
+
+        // The new width rewraps the text, so go to the top of the chapter again.
+        var jump = main.NavigateToVerseAsync(chapter, 1);
+        WaitFor(w, $"{book} {chapter}", () => jump.IsCompleted);
     }
 
     /// <summary>

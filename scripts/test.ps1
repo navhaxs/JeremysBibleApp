@@ -13,7 +13,7 @@ param(
     [string]$Filter,
     [ValidateRange(1, 1000)][int]$Repeat = 1,
     [switch]$NoBuild,
-    [switch]$IncludeRender   # also run the slow render matrix (Category=Render); scripts\render.ps1 is the usual way
+    [switch]$IncludeRender   # also run the slow tests (Category=Render): render matrix and speed test
 )
 
 $ErrorActionPreference = 'Stop'
@@ -26,7 +26,7 @@ function Invoke-TestRun([string]$proj, [bool]$skipBuild) {
     $ErrorActionPreference = 'Continue'
     $testArgs = @('test', "$repo\$proj\$proj.csproj", '--nologo', '-v', 'q', '-clp:ErrorsOnly', '--logger', 'console;verbosity=minimal')
     if ($skipBuild) { $testArgs += '--no-build' }
-    # The ~40s render matrix is excluded unless asked for (-IncludeRender, or a -Filter that names it).
+    # The slow render matrix and timing test are excluded unless asked for (-IncludeRender, or a -Filter that names it).
     $skipRender = -not $IncludeRender -and -not ($Filter -match 'Render')
     $filterExpr = @()
     if ($Filter) { $filterExpr += "FullyQualifiedName~$Filter" }

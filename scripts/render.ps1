@@ -4,13 +4,13 @@
   Exits non-zero if any combination fails to render. Needs no display, focus or sign-in.
 
 .EXAMPLES
-  scripts\render.ps1                                          # all: 5 themes x 2 sizes x 9 states
+  scripts\render.ps1                                          # all: 5 themes x 2 sizes x 12 states
   scripts\render.ps1 -Themes dark-black -Sizes phone          # one theme, phone width, every state
   scripts\render.ps1 -States picker,menu -OutDir C:\temp\shots
 
 .NOTES
   Themes: light-white, light-sepia, light-warm, dark-grey, dark-black. Sizes: desktop (1280x800), phone (390x844).
-  States: reading, picker, menu, annotation, journals, delete-confirm, signin-progress, hover, pressed.
+  States: reading, psalm, book-start, drop-cap, picker, menu, annotation, journals, delete-confirm, signin-progress, hover, pressed.
   Output: <OutDir>\<theme>-<size>-<state>.png (default OutDir: MyBibleApp.UiTests\bin\Debug\net10.0\screenshots\matrix).
 #>
 param(

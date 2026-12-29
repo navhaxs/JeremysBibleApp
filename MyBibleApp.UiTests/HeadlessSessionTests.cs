@@ -41,4 +41,25 @@ public class HeadlessSessionTests
             poster.Join();
         }
     }
+
+    [Fact] // a window that has just closed can still be writing its state on a pool thread
+    public async Task Reset_Waits_For_A_File_That_Is_Still_Being_Written()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            var path = Path.Combine(HeadlessSession.DataDir, "LocalStorage", "being-written.tmp");
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            var writer = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None);
+            var finish = Task.Run(async () =>
+            {
+                await Task.Delay(150, TestContext.Current.CancellationToken);
+                await writer.DisposeAsync();
+            }, TestContext.Current.CancellationToken);
+
+            HeadlessSession.ResetAppState();
+
+            await finish;
+            Assert.False(File.Exists(path));
+        });
+    }
 }

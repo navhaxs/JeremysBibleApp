@@ -30,7 +30,7 @@ public class RenderMatrixTests
     
 
     [Fact]
-    [Trait("Category", "Render")] // ~40s for the full matrix: excluded from scripts\test.ps1 by default, run via scripts\render.ps1
+    [Trait("Category", "Render")] // about 4 minutes for the full matrix: excluded from scripts\test.ps1 by default, run via scripts\render.ps1
     public async Task RenderMatrix_Renders_All_Selected_Combinations()
     {
         var themes = Selection("MYBIBLEAPP_RENDER_THEMES");

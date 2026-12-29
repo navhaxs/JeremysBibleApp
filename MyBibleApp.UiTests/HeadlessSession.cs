@@ -91,6 +91,24 @@ public static class HeadlessSession
     public static void ResetAppState()
     {
         EnsureStarted();
+        // Closing a window cancels its delayed writes, but one already under way on a pool thread holds its file
+        // for a moment longer.
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                DeleteAppState();
+                return;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && attempt < 50)
+            {
+                Thread.Sleep(20);
+            }
+        }
+    }
+
+    private static void DeleteAppState()
+    {
         foreach (var entry in Directory.GetFileSystemEntries(DataDir))
         {
             if (string.Equals(Path.GetFileName(entry), "UsxCache", StringComparison.OrdinalIgnoreCase)) continue;

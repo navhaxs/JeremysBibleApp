@@ -365,6 +365,8 @@ public class TypographyReaderTests
         Assert.Equal(3, stroke!.AnchorChapter);
         Assert.Same(drawnOn.Paragraph, Paragraphs(main, 3)[stroke.AnchorParagraphIndex]);
 
+        // The app's journal store keeps what earlier tests saved in memory, so look only for what this save adds.
+        var earlier = (await AppJournalStore().GetAllJournalsAsync()).Select(j => j.Id).ToHashSet();
         var shell = window.Find<AppShellView>()!;
         typeof(AppShellView).GetMethod("OnSaveAsJournalRequested", BindingFlags.Instance | BindingFlags.NonPublic)!
             .Invoke(shell, [null, EventArgs.Empty]);
@@ -373,7 +375,7 @@ public class TypographyReaderTests
         await Task.Delay(300);
         UiTestHelpers.Settle();
 
-        var saved = Assert.Single(await AppJournalStore().GetAllJournalsAsync());
+        var saved = Assert.Single(await AppJournalStore().GetAllJournalsAsync(), j => !earlier.Contains(j.Id));
         Assert.Equal(("Literata", 5, 600.0), (saved.Layout.FontFamily, saved.Layout.LayoutEngineVersion, saved.Layout.TextColumnWidthDip));
         Assert.Single(await AppJournalStore().GetInkStrokesAsync(saved.Id, "JHN", 3));
         Assert.Equal(560, Block(main, p => ReferenceEquals(p, drawnOn.Paragraph)).Bounds.Width);
