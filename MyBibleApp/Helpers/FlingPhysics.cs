@@ -71,6 +71,14 @@ public static class FlingPhysics
         return t.Friction * PhysicalCoeff * Math.Exp(DecelerationRate / decelMinusOne * SplineDeceleration(speed, t));
     }
 
+    /// <summary>Seconds a fling takes to cover <paramref name="distance"/> DIP: the inverse of <see cref="Distance"/> and <see cref="Duration"/>, with no velocity cap.</summary>
+    public static double DurationForDistance(double distance, FlingTuning? tuning = null)
+    {
+        var t = tuning ?? FlingTuning.Default;
+        if (distance <= 0) return 0;
+        return Math.Pow(distance / (t.Friction * PhysicalCoeff), 1.0 / DecelerationRate);
+    }
+
     /// <summary>Total duration in seconds of a fling launched at <paramref name="speed"/> DIP/s.</summary>
     public static double Duration(double speed, FlingTuning? tuning = null)
     {
@@ -129,6 +137,25 @@ public sealed class Fling : IScrollMotion
         var duration = FlingPhysics.Duration(clamped, t);
         if (distance <= 0 || duration <= 0) return null;
         return new Fling(clamped, distance, duration);
+    }
+
+    /// <summary>
+    /// A fling that comes to rest after exactly <paramref name="signedDistance"/> DIP (sign = direction), for
+    /// programmatic scrolls that should feel like the user's flings: it leaves at speed and decelerates along the
+    /// same curve. Inverts <see cref="FlingPhysics.Distance"/> (<c>D = K·(0.35·v/K)^(R/(R-1))</c>), which gives the
+    /// duration directly as <c>T = (D/K)^(1/R)</c>. Not capped by <see cref="FlingTuning.MaxVelocity"/>: the
+    /// distance is what the caller asked for. Null when there is nothing to travel.
+    /// </summary>
+    public static Fling? ToDistance(double signedDistance, FlingTuning? tuning = null)
+    {
+        var t = tuning ?? FlingTuning.Default;
+        var distance = Math.Abs(signedDistance);
+        if (double.IsNaN(distance) || double.IsInfinity(distance) || distance <= 0) return null;
+
+        var duration = FlingPhysics.DurationForDistance(distance, t);
+        // Launch speed of the curve: D·exponent/T (see VelocityAt).
+        var velocity = Math.Sign(signedDistance) * distance * FlingPhysics.CurveExponent / duration;
+        return new Fling(velocity, distance, duration);
     }
 
     public double CurrentVelocity => VelocityAt(_elapsed);

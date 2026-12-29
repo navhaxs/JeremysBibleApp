@@ -164,6 +164,7 @@
             Grid.Row="2"
             MaxZoom="3.5"
             MinZoom="0.2"
+            VerticalScrollBarVisibility="Hidden"
             x:Name="PanZoom">
 
             <Grid
@@ -225,6 +226,36 @@
             </Grid>
 
         </panzoom:PanZoomView>
+
+        <!--  Modern floating scrollbar (the reader's plain, proportional mode). Fades out when idle.  -->
+        <controls:ChapterScrollRail
+            Cursor="Arrow"
+            Grid.Row="2"
+            HorizontalAlignment="Right"
+            IsPlain="True"
+            MarkBrush="#8C8C8C"
+            PointerCaptureLost="OnRailPointerCaptureLost"
+            PointerEntered="OnRailPointerEntered"
+            PointerMoved="OnRailPointerMoved"
+            PointerPressed="OnRailPointerPressed"
+            PointerReleased="OnRailPointerReleased"
+            VerticalAlignment="Stretch"
+            Width="72"
+            ZIndex="20"
+            x:Name="ReadingRail">
+            <controls:ChapterScrollRail.Transitions>
+                <Transitions>
+                    <DoubleTransition Duration="0:0:0.25" Property="Opacity" />
+                </Transitions>
+            </controls:ChapterScrollRail.Transitions>
+        </controls:ChapterScrollRail>
+
+        <!--  Ripple played over the target chapter by the "scroll to current" button  -->
+        <controls:RippleOverlay
+            ClipToBounds="True"
+            Grid.Row="2"
+            IsHitTestVisible="False"
+            x:Name="Ripple" />
 
     </Grid>
 </UserControl>
