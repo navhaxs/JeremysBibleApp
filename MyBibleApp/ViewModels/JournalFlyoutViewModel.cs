@@ -38,6 +38,8 @@ public sealed class JournalFlyoutViewModel : ViewModelBase
 
     /// <summary>The font a new journal is drawn in: the reader's choice when the flyout was opened.</summary>
     public string ReadingFontLabel { get; set; } = ReadingFont.Default.Label;
+    public double ReadingFontSize { get; set; } = ReadingTextSize.DefaultSize;
+    public double ReadingLineHeight { get; set; } = ReadingTextSize.DefaultLineHeight;
 
     public event EventHandler<string>? JournalActivated;
     public event EventHandler? JournalDeactivated;
@@ -66,7 +68,7 @@ public sealed class JournalFlyoutViewModel : ViewModelBase
             StartVerse = 1,
             EndChapter = chapter,
             EndVerse = 999,
-            Layout = JournalLayout.ForNewJournal(ReadingFontLabel)
+            Layout = JournalLayout.ForNewJournal(ReadingFontLabel, ReadingFontSize, ReadingLineHeight)
         };
         var result = await _journalStore.CreateJournalAsync(request);
         if (!result.IsSuccess) return;

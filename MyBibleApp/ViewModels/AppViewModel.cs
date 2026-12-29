@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
@@ -18,6 +19,8 @@ public class AppViewModel : ViewModelBase, IDisposable
     private const string TabBarVisibleKey = "IsTabBarVisible";
     private const string ThemeKey = "SelectedThemeId";
     private const string ReadingFontKey = "SelectedReadingFontId";
+    private const string ReadingFontSizeKey = "ReadingFontSize";
+    private const string ReadingLineSpacingKey = "ReadingLineSpacing";
     private const string InfiniteScrollEnabledKey = "IsInfiniteScrollEnabled";
     private const int DebugOverlayMaxLines = 12;
 
@@ -297,6 +300,74 @@ public class AppViewModel : ViewModelBase, IDisposable
                     this.RaisePropertyChanged(nameof(SelectedReadingFontId));
                     this.RaisePropertyChanged(nameof(SelectedReadingFont));
                 });
+        }
+        catch { /* best-effort */ }
+    }
+
+    // ── Reading text size and line spacing ───────────────────────────────────
+
+    private double _readingFontSize = Models.ReadingTextSize.DefaultSize;
+    private double _readingLineSpacing = Models.ReadingTextSize.DefaultSpacing;
+
+    /// <summary>One of <see cref="Models.ReadingTextSize.Sizes"/>.</summary>
+    public double ReadingFontSize
+    {
+        get => _readingFontSize;
+        set
+        {
+            value = Models.ReadingTextSize.Nearest(Models.ReadingTextSize.Sizes, value);
+            if (_readingFontSize == value) return;
+            this.RaiseAndSetIfChanged(ref _readingFontSize, value);
+            _ = PersistNumberAsync(ReadingFontSizeKey, value);
+        }
+    }
+
+    /// <summary>One of <see cref="Models.ReadingTextSize.Spacings"/>.</summary>
+    public double ReadingLineSpacing
+    {
+        get => _readingLineSpacing;
+        set
+        {
+            value = Models.ReadingTextSize.Nearest(Models.ReadingTextSize.Spacings, value);
+            if (_readingLineSpacing == value) return;
+            this.RaiseAndSetIfChanged(ref _readingLineSpacing, value);
+            _ = PersistNumberAsync(ReadingLineSpacingKey, value);
+        }
+    }
+
+    public double ReadingLineHeight => Models.ReadingTextSize.LineHeight(_readingFontSize, _readingLineSpacing);
+
+    private async Task PersistNumberAsync(string key, double value)
+    {
+        if (_localStorageProvider == null) return;
+        try
+        {
+            await _localStorageProvider.SaveAsync(key, value.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
+        }
+        catch { /* best-effort */ }
+    }
+
+    public async Task LoadReadingTextSizeFromStorageAsync()
+    {
+        if (_localStorageProvider == null) return;
+        try
+        {
+            var size = await _localStorageProvider.GetAsync(ReadingFontSizeKey).ConfigureAwait(false);
+            var spacing = await _localStorageProvider.GetAsync(ReadingLineSpacingKey).ConfigureAwait(false);
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                if (double.TryParse(size, CultureInfo.InvariantCulture, out var storedSize))
+                {
+                    _readingFontSize = Models.ReadingTextSize.Nearest(Models.ReadingTextSize.Sizes, storedSize);
+                    this.RaisePropertyChanged(nameof(ReadingFontSize));
+                }
+
+                if (double.TryParse(spacing, CultureInfo.InvariantCulture, out var storedSpacing))
+                {
+                    _readingLineSpacing = Models.ReadingTextSize.Nearest(Models.ReadingTextSize.Spacings, storedSpacing);
+                    this.RaisePropertyChanged(nameof(ReadingLineSpacing));
+                }
+            });
         }
         catch { /* best-effort */ }
     }

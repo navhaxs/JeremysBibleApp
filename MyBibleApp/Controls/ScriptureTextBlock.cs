@@ -23,7 +23,8 @@ namespace MyBibleApp.Controls;
 /// <summary>
 /// Draws one scripture paragraph as <see cref="ParagraphLayouter"/> sets it (layout engine v5+), with its footnote chips
 /// in a gutter right of the text. A tap on a cross reference raises <see cref="CrossReferenceBlock.ReferenceClickedEvent"/>;
-/// a long press opens the text for selection. The font is the inherited <see cref="TextElement.FontFamilyProperty"/>.
+/// a long press opens the text for selection. The font is the inherited <see cref="TextElement.FontFamilyProperty"/>,
+/// its size and line height the inherited <see cref="ReadingSizeProperty"/> and <see cref="ReadingLineHeightProperty"/>.
 /// </summary>
 /// <remarks>Needs a finite width. The reader recycles these and can hold hundreds, so what only some of them need is made on first use.</remarks>
 public class ScriptureTextBlock : Control
@@ -48,6 +49,16 @@ public class ScriptureTextBlock : Control
 
     public static readonly StyledProperty<IBrush> RuleBrushProperty =
         AvaloniaProperty.Register<ScriptureTextBlock, IBrush>(nameof(RuleBrush), Brushes.Gray);
+
+    /// <summary>Size of body text. Set on the list, inherited by its paragraphs.</summary>
+    public static readonly AttachedProperty<double> ReadingSizeProperty =
+        AvaloniaProperty.RegisterAttached<ScriptureTextBlock, Control, double>("ReadingSize",
+            ParagraphLayouter.BodySize, inherits: true);
+
+    /// <summary>Height of a line of body text. Set on the list, inherited by its paragraphs.</summary>
+    public static readonly AttachedProperty<double> ReadingLineHeightProperty =
+        AvaloniaProperty.RegisterAttached<ScriptureTextBlock, Control, double>("ReadingLineHeight",
+            ParagraphLayouter.LineHeight, inherits: true);
 
     /// <summary>Bubbles when a footnote chip is tapped.</summary>
     public static readonly RoutedEvent<FootnoteClickedEventArgs> FootnoteClickedEvent =
@@ -82,7 +93,8 @@ public class ScriptureTextBlock : Control
     static ScriptureTextBlock()
     {
         AffectsMeasure<ScriptureTextBlock>(ParagraphProperty, GutterWidthProperty, TextBrushProperty, MutedBrushProperty,
-            LightBrushProperty, RuleBrushProperty, TextElement.FontFamilyProperty);
+            LightBrushProperty, RuleBrushProperty, TextElement.FontFamilyProperty, ReadingSizeProperty,
+            ReadingLineHeightProperty);
         // Also covers a brush that changes its own colour.
         AffectsRender<ScriptureTextBlock>(TextBrushProperty, MutedBrushProperty, LightBrushProperty, RuleBrushProperty);
     }
@@ -168,7 +180,8 @@ public class ScriptureTextBlock : Control
     private void UpdateLayout(double textWidth)
     {
         var paragraph = Paragraph;
-        var style = new ReadingTextStyle(GetValue(TextElement.FontFamilyProperty), TextBrush, MutedBrush, LightBrush, RuleBrush);
+        var style = new ReadingTextStyle(GetValue(TextElement.FontFamilyProperty), TextBrush, MutedBrush, LightBrush, RuleBrush,
+            GetValue(ReadingSizeProperty), GetValue(ReadingLineHeightProperty));
         if (ReferenceEquals(paragraph, _layoutParagraph) && textWidth == _layoutWidth && style == _layoutStyle)
         {
             return;
@@ -469,12 +482,9 @@ public class ScriptureTextBlock : Control
             return; // the introduction divider
         }
 
-        _selectionTextBlock ??= new SelectableTextBlock
-        {
-            TextWrapping = TextWrapping.Wrap,
-            FontSize = ParagraphLayouter.BodySize,
-            LineHeight = ParagraphLayouter.LineHeight
-        };
+        _selectionTextBlock ??= new SelectableTextBlock { TextWrapping = TextWrapping.Wrap };
+        _selectionTextBlock.FontSize = GetValue(ReadingSizeProperty);
+        _selectionTextBlock.LineHeight = GetValue(ReadingLineHeightProperty);
         _selectionTextBlock.Text = Paragraph.Text;
         _selectionTextBlock.FontFamily = GetValue(TextElement.FontFamilyProperty);
         _selectionTextBlock.Foreground = TextBrush;

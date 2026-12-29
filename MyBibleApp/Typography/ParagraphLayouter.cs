@@ -14,6 +14,8 @@ namespace MyBibleApp.Typography;
 /// <summary>
 /// Sets one scripture paragraph (layout engine v5+): breaks it into lines and says where each goes. It needs no
 /// control or visual tree, so heights can be had without building anything.
+/// The numbers here are for body text of <see cref="BodySize"/> on lines of <see cref="LineHeight"/>, and scale with the
+/// style's size and line height.
 /// Changing any number here moves text under existing pen strokes: see "Layout engine versioning" in AGENTS.md.
 /// </summary>
 public static partial class ParagraphLayouter
@@ -25,9 +27,10 @@ public static partial class ParagraphLayouter
     private const double NumberSize = 60, NumberLineHeight = 57;
     private const double NumberAbove = 32, NumberBelow = 4, NumberGap = 13;
     private const int DropCapLines = 2;
+    private const double CapHeight = 0.66; // of a body capital, as a part of the text size
 
-    // Three ems. Less room than this and an indent, or text beside the chapter number, is given up.
-    private const double MinLineWidth = 3 * BodySize;
+    // Ems. Less room than this and an indent, or text beside the chapter number, is given up.
+    private const double MinLineEms = 3;
 
     private const char NarrowNoBreakSpace = '\u202F';
 
@@ -51,6 +54,19 @@ public static partial class ParagraphLayouter
         public bool Italic { get; init; }
         public bool Muted { get; init; }
         public Align Align { get; init; }
+
+        /// <param name="scale">Applied to sizes, indents and gaps.</param>
+        /// <param name="leading">Applied to the line height on top of <paramref name="scale"/>.</param>
+        public Setting Scaled(double scale, double leading) => this with
+        {
+            Size = Size * scale,
+            LineHeight = LineHeight * scale * leading,
+            Above = Above * scale,
+            Below = Below * scale,
+            First = First * scale,
+            Rest = Rest * scale,
+            LetterSpacing = LetterSpacing * scale
+        };
     }
 
     private static Setting SettingFor(BibleParagraph paragraph)
@@ -78,8 +94,9 @@ public static partial class ParagraphLayouter
     /// <param name="textWidth">Width of the text column, without the footnote gutter.</param>
     public static ParagraphLayout Layout(BibleParagraph paragraph, double textWidth, ReadingTextStyle style)
     {
-        var setting = SettingFor(paragraph);
-        var top = setting.Above + (paragraph.StanzaBreakBefore ? StanzaGap : 0);
+        var scale = style.Size / BodySize;
+        var setting = SettingFor(paragraph).Scaled(scale, style.LineHeight / (LineHeight * scale));
+        var top = setting.Above + (paragraph.StanzaBreakBefore ? StanzaGap * scale : 0);
         var lines = new List<PlacedLine>();
         var rules = new List<Rect>();
         PlacedLine? number = null;
@@ -95,11 +112,13 @@ public static partial class ParagraphLayouter
             var source = new Source(paragraph, setting, style);
             if (paragraph.ChapterDropCap is { } chapter)
             {
-                top += NumberAbove;
-                number = NumberLine(chapter, style, top);
-                bottom = top + NumberLineHeight;
-                var beside = number.Line.Width + NumberGap;
-                var fitsBeside = textWidth - beside >= MinLineWidth;
+                // The number is as tall as the two lines it stands beside, whatever their spacing.
+                var numberScale = (style.LineHeight + CapHeight * style.Size) / (LineHeight + CapHeight * BodySize);
+                top += NumberAbove * scale;
+                number = NumberLine(chapter, style, numberScale, top);
+                bottom = top + NumberLineHeight * numberScale;
+                var beside = number.Line.Width + NumberGap * scale;
+                var fitsBeside = textWidth - beside >= MinLineEms * setting.Size;
 
                 if (fitsBeside && paragraph.Kind == TypographyKind.Superscription)
                 {
@@ -126,13 +145,13 @@ public static partial class ParagraphLayouter
                     bottom = Math.Max(bottom, AddLines(lines, source, setting, textWidth, top, beside, DropCapLines));
                     if (lines.Count > 0)
                     {
-                        var baseline = Baseline(lines[0]) + (DropCapLines - 1) * LineHeight;
+                        var baseline = Baseline(lines[0]) + (DropCapLines - 1) * setting.LineHeight;
                         number = Lower(number, baseline - Baseline(number));
                     }
                 }
                 else
                 {
-                    bottom = AddLines(lines, source, setting, textWidth, bottom + NumberBelow, 0, 0);
+                    bottom = AddLines(lines, source, setting, textWidth, bottom + NumberBelow * scale, 0, 0);
                 }
             }
             else
@@ -142,7 +161,7 @@ public static partial class ParagraphLayouter
 
             if (paragraph.Kind == TypographyKind.BookTitle)
             {
-                var rule = new Rect((textWidth - 36) / 2, bottom + 16, 36, 3);
+                var rule = new Rect((textWidth - 36 * scale) / 2, bottom + 16 * scale, 36 * scale, 3 * scale);
                 rules.Add(rule);
                 bottom = rule.Bottom;
             }
@@ -157,12 +176,13 @@ public static partial class ParagraphLayouter
     private static PlacedLine Lower(PlacedLine line, double by) =>
         line with { Origin = line.Origin.WithY(line.Origin.Y + by) };
 
-    private static PlacedLine NumberLine(int chapter, ReadingTextStyle style, double y)
+    private static PlacedLine NumberLine(int chapter, ReadingTextStyle style, double scale, double y)
     {
-        var properties = new GenericTextRunProperties(new Typeface(style.Font), NumberSize, foregroundBrush: style.Light);
+        var properties = new GenericTextRunProperties(new Typeface(style.Font), NumberSize * scale,
+            foregroundBrush: style.Light);
         var line = Format(new Source(chapter.ToString(), properties), 0, double.PositiveInfinity,
-            new GenericTextParagraphProperties(properties, lineHeight: NumberLineHeight), null)!;
-        return new PlacedLine(line, new Point(0, y - Overhang(properties, NumberLineHeight)));
+            new GenericTextParagraphProperties(properties, lineHeight: NumberLineHeight * scale), null)!;
+        return new PlacedLine(line, new Point(0, y - Overhang(properties, NumberLineHeight * scale)));
     }
 
     /// <summary>
@@ -195,7 +215,8 @@ public static partial class ParagraphLayouter
         {
             var x = lines.Count < shiftedLines
                 ? shift
-                : Math.Clamp(lines.Count == 0 ? setting.First : setting.Rest, 0, Math.Max(0, textWidth - MinLineWidth));
+                : Math.Clamp(lines.Count == 0 ? setting.First : setting.Rest, 0,
+                    Math.Max(0, textWidth - MinLineEms * setting.Size));
             var width = Math.Max(0, textWidth - x);
 
             line = Format(source, index, width, properties, line?.TextLineBreak);

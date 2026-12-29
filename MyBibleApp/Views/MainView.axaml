@@ -47,6 +47,20 @@
 
         <!--  Footnote chip in the right gutter (layout v3): 20dip so it clears the 12dip scrollbar track
               within the 32dip phone gutter.  -->
+        <!--  The app menu's text size and line spacing steppers.  -->
+        <Style Selector="Button.reading-step">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="VerticalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Padding" Value="0" />
+        </Style>
+        <Style Selector="TextBlock.reading-value">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="TextAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
         <Style Selector="Button.footnote-gutter-chip">
             <Setter Property="FontSize" Value="11" />
             <Setter Property="Padding" Value="0" />
@@ -495,201 +509,267 @@
                             Width="20" />
                         <Button.Flyout>
                             <Flyout Placement="BottomEdgeAlignedLeft">
-                                <StackPanel
-                                    Margin="4"
-                                    MinWidth="200"
-                                    Spacing="12">
-                                    <TextBlock
-                                        FontSize="15"
-                                        FontWeight="SemiBold"
-                                        Text="Settings" />
-                                    <Rectangle
-                                        Fill="{DynamicResource SystemControlForegroundBaseMediumLowBrush}"
-                                        Height="1"
-                                        Opacity="0.4" />
-                                    <TextBlock
-                                        FontSize="13"
-                                        Margin="0,0,0,4"
-                                        Opacity="0.7"
-                                        Text="Theme" />
+                                <!--  Scrolls where the screen is too short for it all.  -->
+                                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
                                     <StackPanel
-                                        Orientation="Horizontal"
-                                        Spacing="8"
-                                        x:Name="ThemeSwatchPanel" />
-                                    <TextBlock
-                                        FontSize="13"
-                                        Margin="0,0,0,4"
-                                        Opacity="0.7"
-                                        Text="Font" />
-                                    <!--  Two buttons to a row, so the menu is no wider than it was.  -->
-                                    <WrapPanel
-                                        ItemSpacing="8"
-                                        ItemWidth="108"
-                                        LineSpacing="8"
-                                        MaxWidth="224"
-                                        x:Name="ReadingFontPanel" />
-                                    <Rectangle
-                                        Fill="{DynamicResource SystemControlForegroundBaseMediumLowBrush}"
-                                        Height="1"
-                                        Opacity="0.4" />
-                                    <TextBlock
-                                        FontSize="13"
-                                        Margin="0,0,0,4"
-                                        Opacity="0.7"
-                                        Text="Translation" />
-                                    <ItemsControl ItemsSource="{Binding AppVM.InstalledTranslations}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <Panel>
-                                                    <Grid ColumnDefinitions="*,Auto,Auto" IsVisible="{Binding IsNotRenaming}">
-                                                        <RadioButton
-                                                            Content="{Binding DisplayName}"
-                                                            Grid.Column="0"
-                                                            GroupName="TranslationSelector"
-                                                            Click="OnTranslationRadioClick"
-                                                            Tag="{Binding Id}" />
-                                                        <Button
-                                                            Click="OnRenameTranslationClick"
-                                                            Content="Rename"
-                                                            FontSize="11"
-                                                            Grid.Column="1"
-                                                            Padding="6,2"
-                                                            Tag="{Binding}" />
-                                                        <Button
-                                                            Click="OnDeleteTranslationClick"
-                                                            Content="Delete"
-                                                            FontSize="11"
-                                                            Grid.Column="2"
-                                                            Padding="6,2"
-                                                            Tag="{Binding Id}" />
-                                                    </Grid>
-                                                    <Grid ColumnDefinitions="*,Auto,Auto" IsVisible="{Binding IsRenaming}">
-                                                        <TextBox
-                                                            Grid.Column="0"
-                                                            Text="{Binding PendingName, Mode=TwoWay}" />
-                                                        <Button
-                                                            Click="OnSaveRenameClick"
-                                                            Content="Save"
-                                                            FontSize="11"
-                                                            Grid.Column="1"
-                                                            Padding="6,2"
-                                                            Tag="{Binding}" />
-                                                        <Button
-                                                            Click="OnCancelRenameClick"
-                                                            Content="Cancel"
-                                                            FontSize="11"
-                                                            Grid.Column="2"
-                                                            Padding="6,2"
-                                                            Tag="{Binding}" />
-                                                    </Grid>
-                                                </Panel>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                    <RadioButton
-                                        Content="BSB (online)"
-                                        GroupName="TranslationSelector"
-                                        Click="OnTranslationRadioClick"
-                                        IsChecked="True"
-                                        Tag="bsb-online" />
-                                    <Button
-                                        Click="OnImportTranslationClick"
-                                        Content="Import Translation ZIP…"
-                                        HorizontalAlignment="Stretch" />
-                                    <Border
-                                        Background="{DynamicResource SystemControlBackgroundBaseLowBrush}"
-                                        CornerRadius="6"
-                                        IsVisible="{Binding AppVM.HasPendingImportWarning}"
-                                        Padding="8">
-                                        <StackPanel Spacing="6">
-                                            <TextBlock
-                                                FontSize="12"
-                                                Text="Some books are missing from this ZIP. Import anyway?"
-                                                TextWrapping="Wrap" />
-                                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                                <Button Click="OnConfirmImportClick" Content="Import Anyway" Padding="8,4" />
-                                                <Button Click="OnCancelImportClick" Content="Cancel" Padding="8,4" />
-                                            </StackPanel>
-                                        </StackPanel>
-                                    </Border>
-                                    <ToggleSwitch
-                                        IsChecked="{Binding AppVM.IsDebugMode, Mode=TwoWay}"
-                                        OffContent="Debug mode"
-                                        OnContent="Debug mode" />
-                                    <ToggleSwitch
-                                        IsCheckedChanged="OnScrollDebugToggleChanged"
-                                        x:Name="ScrollDebugToggle"
-                                        OffContent="Scroll debug overlay"
-                                        OnContent="Scroll debug overlay" />
-                                    <ToggleSwitch
-                                        IsChecked="{Binding AppVM.IsTabBarVisible, Mode=TwoWay}"
-                                        OffContent="Show tab sidebar"
-                                        OnContent="Show tab sidebar" />
-                                    <ToggleSwitch
-                                        IsChecked="{Binding AppVM.IsInfiniteScrollEnabled, Mode=TwoWay}"
-                                        OffContent="Infinite scroll"
-                                        OnContent="Infinite scroll" />
-                                    <Rectangle
-                                        Fill="{DynamicResource SystemControlForegroundBaseMediumLowBrush}"
-                                        Height="1"
-                                        Opacity="0.4" />
-                                    <TextBlock
-                                        FontSize="15"
-                                        FontWeight="SemiBold"
-                                        Text="Sync" />
-
-                                    <!--  Signed-in account  -->
-                                    <Border
-                                        Background="{DynamicResource SystemControlBackgroundBaseLowBrush}"
-                                        CornerRadius="8"
-                                        IsVisible="{Binding AppVM.IsAuthenticated}"
-                                        Padding="10,8">
-                                        <StackPanel Spacing="2">
-                                            <TextBlock
-                                                FontSize="11"
-                                                Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
-                                                Text="Signed in as" />
+                                        Margin="4"
+                                        MinWidth="200"
+                                        Spacing="12">
+                                        <TextBlock
+                                            FontSize="15"
+                                            FontWeight="SemiBold"
+                                            Text="Settings" />
+                                        <Rectangle
+                                            Fill="{DynamicResource SystemControlForegroundBaseMediumLowBrush}"
+                                            Height="1"
+                                            Opacity="0.4" />
+                                        <TextBlock
+                                            FontSize="13"
+                                            Margin="0,0,0,4"
+                                            Opacity="0.7"
+                                            Text="Theme" />
+                                        <StackPanel
+                                            Orientation="Horizontal"
+                                            Spacing="8"
+                                            x:Name="ThemeSwatchPanel" />
+                                        <TextBlock
+                                            FontSize="13"
+                                            Margin="0,0,0,4"
+                                            Opacity="0.7"
+                                            Text="Font" />
+                                        <!--  Two buttons to a row, so the menu is no wider than it was.  -->
+                                        <WrapPanel
+                                            ItemSpacing="8"
+                                            ItemWidth="108"
+                                            LineSpacing="8"
+                                            MaxWidth="224"
+                                            x:Name="ReadingFontPanel" />
+                                        <Grid ColumnDefinitions="*,40,36,40" RowDefinitions="36,36,32" RowSpacing="8" Width="224">
                                             <TextBlock
                                                 FontSize="13"
-                                                FontWeight="SemiBold"
-                                                Text="{Binding AppVM.CurrentUserEmail}"
-                                                TextTrimming="CharacterEllipsis" />
+                                                Opacity="0.7"
+                                                Text="Text size"
+                                                VerticalAlignment="Center" />
+                                            <Button
+                                                AutomationProperties.Name="Smaller text"
+                                                Classes="reading-step"
+                                                Click="OnTextSmallerClick"
+                                                Content="A"
+                                                FontSize="12"
+                                                Grid.Column="1"
+                                                x:Name="TextSmallerButton" />
+                                            <TextBlock Classes="reading-value" Grid.Column="2" x:Name="TextSizeValue" />
+                                            <Button
+                                                AutomationProperties.Name="Larger text"
+                                                Classes="reading-step"
+                                                Click="OnTextLargerClick"
+                                                Content="A"
+                                                FontSize="20"
+                                                Grid.Column="3"
+                                                x:Name="TextLargerButton" />
+                                            <TextBlock
+                                                FontSize="13"
+                                                Grid.Row="1"
+                                                Opacity="0.7"
+                                                Text="Line spacing"
+                                                VerticalAlignment="Center" />
+                                            <Button
+                                                AutomationProperties.Name="Less line spacing"
+                                                Classes="reading-step"
+                                                Click="OnSpacingTighterClick"
+                                                Grid.Column="1"
+                                                Grid.Row="1"
+                                                x:Name="SpacingTighterButton">
+                                                <material:MaterialIcon Height="18" Kind="Minus" Width="18" />
+                                            </Button>
+                                            <TextBlock
+                                                Classes="reading-value"
+                                                Grid.Column="2"
+                                                Grid.Row="1"
+                                                x:Name="LineSpacingValue" />
+                                            <Button
+                                                AutomationProperties.Name="More line spacing"
+                                                Classes="reading-step"
+                                                Click="OnSpacingLooserClick"
+                                                Grid.Column="3"
+                                                Grid.Row="1"
+                                                x:Name="SpacingLooserButton">
+                                                <material:MaterialIcon Height="18" Kind="Plus" Width="18" />
+                                            </Button>
+                                            <Button
+                                                AutomationProperties.Name="Reset text size and line spacing"
+                                                Classes="reading-step"
+                                                Click="OnReadingSizeResetClick"
+                                                Content="Reset"
+                                                FontSize="13"
+                                                Grid.Column="1"
+                                                Grid.ColumnSpan="3"
+                                                Grid.Row="2"
+                                                x:Name="ReadingSizeResetButton" />
+                                        </Grid>
+                                        <Rectangle
+                                            Fill="{DynamicResource SystemControlForegroundBaseMediumLowBrush}"
+                                            Height="1"
+                                            Opacity="0.4" />
+                                        <TextBlock
+                                            FontSize="13"
+                                            Margin="0,0,0,4"
+                                            Opacity="0.7"
+                                            Text="Translation" />
+                                        <ItemsControl ItemsSource="{Binding AppVM.InstalledTranslations}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Panel>
+                                                        <Grid ColumnDefinitions="*,Auto,Auto" IsVisible="{Binding IsNotRenaming}">
+                                                            <RadioButton
+                                                                Content="{Binding DisplayName}"
+                                                                Grid.Column="0"
+                                                                GroupName="TranslationSelector"
+                                                                Click="OnTranslationRadioClick"
+                                                                Tag="{Binding Id}" />
+                                                            <Button
+                                                                Click="OnRenameTranslationClick"
+                                                                Content="Rename"
+                                                                FontSize="11"
+                                                                Grid.Column="1"
+                                                                Padding="6,2"
+                                                                Tag="{Binding}" />
+                                                            <Button
+                                                                Click="OnDeleteTranslationClick"
+                                                                Content="Delete"
+                                                                FontSize="11"
+                                                                Grid.Column="2"
+                                                                Padding="6,2"
+                                                                Tag="{Binding Id}" />
+                                                        </Grid>
+                                                        <Grid ColumnDefinitions="*,Auto,Auto" IsVisible="{Binding IsRenaming}">
+                                                            <TextBox
+                                                                Grid.Column="0"
+                                                                Text="{Binding PendingName, Mode=TwoWay}" />
+                                                            <Button
+                                                                Click="OnSaveRenameClick"
+                                                                Content="Save"
+                                                                FontSize="11"
+                                                                Grid.Column="1"
+                                                                Padding="6,2"
+                                                                Tag="{Binding}" />
+                                                            <Button
+                                                                Click="OnCancelRenameClick"
+                                                                Content="Cancel"
+                                                                FontSize="11"
+                                                                Grid.Column="2"
+                                                                Padding="6,2"
+                                                                Tag="{Binding}" />
+                                                        </Grid>
+                                                    </Panel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <RadioButton
+                                            Content="BSB (online)"
+                                            GroupName="TranslationSelector"
+                                            Click="OnTranslationRadioClick"
+                                            IsChecked="True"
+                                            Tag="bsb-online" />
+                                        <Button
+                                            Click="OnImportTranslationClick"
+                                            Content="Import Translation ZIP…"
+                                            HorizontalAlignment="Stretch" />
+                                        <Border
+                                            Background="{DynamicResource SystemControlBackgroundBaseLowBrush}"
+                                            CornerRadius="6"
+                                            IsVisible="{Binding AppVM.HasPendingImportWarning}"
+                                            Padding="8">
+                                            <StackPanel Spacing="6">
+                                                <TextBlock
+                                                    FontSize="12"
+                                                    Text="Some books are missing from this ZIP. Import anyway?"
+                                                    TextWrapping="Wrap" />
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <Button Click="OnConfirmImportClick" Content="Import Anyway" Padding="8,4" />
+                                                    <Button Click="OnCancelImportClick" Content="Cancel" Padding="8,4" />
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Border>
+                                        <ToggleSwitch
+                                            IsChecked="{Binding AppVM.IsDebugMode, Mode=TwoWay}"
+                                            OffContent="Debug mode"
+                                            OnContent="Debug mode" />
+                                        <ToggleSwitch
+                                            IsCheckedChanged="OnScrollDebugToggleChanged"
+                                            x:Name="ScrollDebugToggle"
+                                            OffContent="Scroll debug overlay"
+                                            OnContent="Scroll debug overlay" />
+                                        <ToggleSwitch
+                                            IsChecked="{Binding AppVM.IsTabBarVisible, Mode=TwoWay}"
+                                            OffContent="Show tab sidebar"
+                                            OnContent="Show tab sidebar" />
+                                        <ToggleSwitch
+                                            IsChecked="{Binding AppVM.IsInfiniteScrollEnabled, Mode=TwoWay}"
+                                            OffContent="Infinite scroll"
+                                            OnContent="Infinite scroll" />
+                                        <Rectangle
+                                            Fill="{DynamicResource SystemControlForegroundBaseMediumLowBrush}"
+                                            Height="1"
+                                            Opacity="0.4" />
+                                        <TextBlock
+                                            FontSize="15"
+                                            FontWeight="SemiBold"
+                                            Text="Sync" />
+
+                                        <!--  Signed-in account  -->
+                                        <Border
+                                            Background="{DynamicResource SystemControlBackgroundBaseLowBrush}"
+                                            CornerRadius="8"
+                                            IsVisible="{Binding AppVM.IsAuthenticated}"
+                                            Padding="10,8">
+                                            <StackPanel Spacing="2">
+                                                <TextBlock
+                                                    FontSize="11"
+                                                    Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
+                                                    Text="Signed in as" />
+                                                <TextBlock
+                                                    FontSize="13"
+                                                    FontWeight="SemiBold"
+                                                    Text="{Binding AppVM.CurrentUserEmail}"
+                                                    TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                        </Border>
+
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <TextBlock
+                                                FontSize="12"
+                                                Foreground="{DynamicResource ThemeAccentBrush}"
+                                                IsVisible="{Binding AppVM.IsSyncing}"
+                                                Text="Syncing…"
+                                                VerticalAlignment="Center" />
+                                            <TextBlock
+                                                FontSize="12"
+                                                Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
+                                                Text="{Binding AppVM.SyncStatus}"
+                                                TextWrapping="Wrap"
+                                                VerticalAlignment="Center" />
                                         </StackPanel>
-                                    </Border>
 
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <TextBlock
-                                            FontSize="12"
-                                            Foreground="{DynamicResource ThemeAccentBrush}"
-                                            IsVisible="{Binding AppVM.IsSyncing}"
-                                            Text="Syncing…"
-                                            VerticalAlignment="Center" />
-                                        <TextBlock
-                                            FontSize="12"
-                                            Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
-                                            Text="{Binding AppVM.SyncStatus}"
-                                            TextWrapping="Wrap"
-                                            VerticalAlignment="Center" />
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <Button
+                                                Click="OnSyncAuthButtonClick"
+                                                Content="Sign in"
+                                                IsEnabled="{Binding AppVM.CanAuthenticate}"
+                                                Padding="10,6" />
+                                            <Button
+                                                Click="OnSyncSignOutButtonClick"
+                                                Content="Sign out"
+                                                IsEnabled="{Binding AppVM.IsAuthenticated}"
+                                                Padding="10,6" />
+                                            <Button
+                                                Click="OnSyncForceSyncButtonClick"
+                                                Content="Sync now"
+                                                IsEnabled="{Binding AppVM.CanForceSync}"
+                                                Padding="10,6" />
+                                        </StackPanel>
                                     </StackPanel>
-
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <Button
-                                            Click="OnSyncAuthButtonClick"
-                                            Content="Sign in"
-                                            IsEnabled="{Binding AppVM.CanAuthenticate}"
-                                            Padding="10,6" />
-                                        <Button
-                                            Click="OnSyncSignOutButtonClick"
-                                            Content="Sign out"
-                                            IsEnabled="{Binding AppVM.IsAuthenticated}"
-                                            Padding="10,6" />
-                                        <Button
-                                            Click="OnSyncForceSyncButtonClick"
-                                            Content="Sync now"
-                                            IsEnabled="{Binding AppVM.CanForceSync}"
-                                            Padding="10,6" />
-                                    </StackPanel>
-                                </StackPanel>
+                                </ScrollViewer>
                             </Flyout>
                         </Button.Flyout>
                     </Button>
