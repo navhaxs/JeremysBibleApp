@@ -1,294 +1,391 @@
-<UserControl xmlns="https://github.com/avaloniaui"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-             xmlns:views="using:MyBibleApp.Views"
-             xmlns:vm="using:MyBibleApp.ViewModels"
-             mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
-             x:Class="MyBibleApp.Views.AppShellView"
-             x:DataType="vm:AppViewModel">
-  <UserControl.Styles>
-    <Style Selector="Button.passage-tab">
-      <Setter Property="Width" Value="38" />
-      <Setter Property="MinHeight" Value="120" />
-      <Setter Property="Padding" Value="4,6" />
-      <Setter Property="HorizontalContentAlignment" Value="Center" />
-      <Setter Property="VerticalContentAlignment" Value="Center" />
-      <Setter Property="FontSize" Value="12" />
-    </Style>
+<UserControl
+    d:DesignHeight="450"
+    d:DesignWidth="800"
+    mc:Ignorable="d"
+    x:Class="MyBibleApp.Views.AppShellView"
+    x:DataType="vm:AppViewModel"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:views="using:MyBibleApp.Views"
+    xmlns:vm="using:MyBibleApp.ViewModels"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Styles>
+        <Style Selector="Button.passage-tab">
+            <Setter Property="Width" Value="38" />
+            <Setter Property="MinHeight" Value="120" />
+            <Setter Property="Padding" Value="4,6" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="FontSize" Value="12" />
+        </Style>
 
-    <Style Selector="Button.passage-tab.selected">
-      <Setter Property="BorderBrush" Value="{DynamicResource ThemeAccentBrush}" />
-      <Setter Property="BorderThickness" Value="2" />
-    </Style>
+        <Style Selector="Button.passage-tab.selected">
+            <Setter Property="BorderBrush" Value="{DynamicResource ThemeAccentBrush}" />
+            <Setter Property="BorderThickness" Value="2" />
+        </Style>
 
-    <!-- Collapse the tab bar on narrow (mobile) widths – toggled from code-behind via SizeChanged -->
-    <Style Selector="Border#TabBar">
-      <Setter Property="IsVisible" Value="False" />
-    </Style>
+        <!--  Collapse the tab bar on narrow (mobile) widths – toggled from code-behind via SizeChanged  -->
+        <Style Selector="Border#TabBar">
+            <Setter Property="IsVisible" Value="False" />
+        </Style>
 
-  </UserControl.Styles>
+    </UserControl.Styles>
 
-  <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,*">
-    <!-- Debug Controls: tab strip visible only in debug mode -->
-    <TabStrip Grid.Row="0"
-              Grid.Column="0"
-              x:Name="DebugTabStrip"
-              IsVisible="{Binding IsDebugMode}"
-              Margin="8,4"
-              SelectionChanged="OnDebugTabSelectionChanged">
-      <TabStripItem Content="Bible Reader" />
-      <TabStripItem Content="Debug Pointer" />
-      <TabStripItem Content="Debug Drawing" />
-      <TabStripItem Content="Sync Debug" />
-      <TabStripItem Content="Theme Resources" />
-      <TabStripItem Content="Local Storage" />
-      <TabStripItem Content="Debug Logs" />
-    </TabStrip>
+    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,*">
+        <!--  Debug Controls: tab strip visible only in debug mode  -->
+        <TabStrip
+            Grid.Column="0"
+            Grid.Row="0"
+            IsVisible="{Binding IsDebugMode}"
+            Margin="8,4"
+            SelectionChanged="OnDebugTabSelectionChanged"
+            x:Name="DebugTabStrip">
+            <TabStripItem Content="Bible Reader" />
+            <TabStripItem Content="Debug Pointer" />
+            <TabStripItem Content="Debug Drawing" />
+            <TabStripItem Content="Sync Debug" />
+            <TabStripItem Content="Theme Resources" />
+            <TabStripItem Content="Local Storage" />
+            <TabStripItem Content="Debug Logs" />
+        </TabStrip>
 
-    <!-- Split-capable content area -->
-    <Grid Grid.Row="1" Grid.Column="0" x:Name="ContentGrid">
-      <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="*" MinWidth="120" />
-        <ColumnDefinition Width="0" MinWidth="0" />
-        <ColumnDefinition Width="0" MinWidth="0" />
-      </Grid.ColumnDefinitions>
-      <Grid.RowDefinitions>
-        <RowDefinition Height="*" MinHeight="120" />
-        <RowDefinition Height="0" MinHeight="0" />
-        <RowDefinition Height="0" MinHeight="0" />
-      </Grid.RowDefinitions>
+        <!--  Split-capable content area  -->
+        <Grid
+            Grid.Column="0"
+            Grid.Row="1"
+            x:Name="ContentGrid">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition MinWidth="120" Width="*" />
+                <ColumnDefinition MinWidth="0" Width="0" />
+                <ColumnDefinition MinWidth="0" Width="0" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" MinHeight="120" />
+                <RowDefinition Height="0" MinHeight="0" />
+                <RowDefinition Height="0" MinHeight="0" />
+            </Grid.RowDefinitions>
 
-      <views:MainView Grid.Column="0" x:Name="MainView" DataContext="{x:Null}" />
+            <views:MainView
+                DataContext="{x:Null}"
+                Grid.Column="0"
+                x:Name="MainView" />
 
-      <GridSplitter Grid.Column="1"
-                    x:Name="PaneSplitter"
-                    IsVisible="False"
-                    ResizeBehavior="PreviousAndNext"
-                    ResizeDirection="Columns"
-                    Background="{DynamicResource ThemeAccentBrush2}"
-                    HorizontalAlignment="Stretch"
-                    VerticalAlignment="Stretch" />
+            <GridSplitter
+                Background="{DynamicResource ThemeAccentBrush2}"
+                BorderBrush="Transparent"
+                BorderThickness="4"
+                Grid.Column="1"
+                HorizontalAlignment="Stretch"
+                IsVisible="False"
+                Margin="-3"
+                ResizeBehavior="PreviousAndNext"
+                ResizeDirection="Columns"
+                VerticalAlignment="Stretch"
+                x:Name="PaneSplitter" />
 
-      <views:MainView Grid.Column="2" x:Name="SecondaryView" IsVisible="False" DataContext="{x:Null}" />
+            <views:MainView
+                DataContext="{x:Null}"
+                Grid.Column="2"
+                IsVisible="False"
+                x:Name="SecondaryView" />
 
-      <!-- Debug overlays span both panes in both split orientations -->
-      <views:DebugPointerView  Grid.Column="0" Grid.ColumnSpan="3" Grid.RowSpan="3" x:Name="DebugView"             IsVisible="False" />
-      <views:DebugDrawingView  Grid.Column="0" Grid.ColumnSpan="3" Grid.RowSpan="3" x:Name="DebugDrawingView"      IsVisible="False" />
-      <views:SyncDebugView     Grid.Column="0" Grid.ColumnSpan="3" Grid.RowSpan="3" x:Name="SyncDebugView"         IsVisible="False" />
-      <views:ThemeResourcesDebugView Grid.Column="0" Grid.ColumnSpan="3" Grid.RowSpan="3" x:Name="ThemeResourcesDebugView" IsVisible="False" />
-      <views:LocalStorageDebugView   Grid.Column="0" Grid.ColumnSpan="3" Grid.RowSpan="3" x:Name="LocalStorageDebugView"   IsVisible="False" />
-      <views:DebugLogsView            Grid.Column="0" Grid.ColumnSpan="3" Grid.RowSpan="3" x:Name="DebugLogsView"          IsVisible="False" />
+            <!--  Debug overlays span both panes in both split orientations  -->
+            <views:DebugPointerView
+                Grid.Column="0"
+                Grid.ColumnSpan="3"
+                Grid.RowSpan="3"
+                IsVisible="False"
+                x:Name="DebugView" />
+            <views:DebugDrawingView
+                Grid.Column="0"
+                Grid.ColumnSpan="3"
+                Grid.RowSpan="3"
+                IsVisible="False"
+                x:Name="DebugDrawingView" />
+            <views:SyncDebugView
+                Grid.Column="0"
+                Grid.ColumnSpan="3"
+                Grid.RowSpan="3"
+                IsVisible="False"
+                x:Name="SyncDebugView" />
+            <views:ThemeResourcesDebugView
+                Grid.Column="0"
+                Grid.ColumnSpan="3"
+                Grid.RowSpan="3"
+                IsVisible="False"
+                x:Name="ThemeResourcesDebugView" />
+            <views:LocalStorageDebugView
+                Grid.Column="0"
+                Grid.ColumnSpan="3"
+                Grid.RowSpan="3"
+                IsVisible="False"
+                x:Name="LocalStorageDebugView" />
+            <views:DebugLogsView
+                Grid.Column="0"
+                Grid.ColumnSpan="3"
+                Grid.RowSpan="3"
+                IsVisible="False"
+                x:Name="DebugLogsView" />
 
-      <!-- Bible Reading overlay — full-shell, toggled via header button -->
-      <views:BibleReadingView  Grid.Column="0" Grid.ColumnSpan="3" Grid.RowSpan="3" x:Name="BibleReadingView" IsVisible="False" ZIndex="25"
-                               Background="{DynamicResource ThemeBackgroundBrush}" />
+            <!--  Bible Reading overlay — full-shell, toggled via header button  -->
+            <views:BibleReadingView
+                Background="{DynamicResource ThemeBackgroundBrush}"
+                Grid.Column="0"
+                Grid.ColumnSpan="3"
+                Grid.RowSpan="3"
+                IsVisible="False"
+                ZIndex="25"
+                x:Name="BibleReadingView" />
 
-      <!-- Dismiss overlay: transparent layer that closes the journal flyout on tap-away -->
-      <Border x:Name="JournalFlyoutDismissOverlay"
-              Grid.Column="0" Grid.ColumnSpan="3" Grid.RowSpan="3"
-              IsVisible="False"
-              Background="Transparent"
-              ZIndex="99" />
+            <!--  Dismiss overlay: transparent layer that closes the journal flyout on tap-away  -->
+            <Border
+                Background="Transparent"
+                Grid.Column="0"
+                Grid.ColumnSpan="3"
+                Grid.RowSpan="3"
+                IsVisible="False"
+                ZIndex="99"
+                x:Name="JournalFlyoutDismissOverlay" />
 
-      <!-- Journal flyout — floating panel anchored to the right, below the toolbar -->
-      <views:JournalFlyoutView x:Name="JournalFlyoutView"
-                               Grid.Column="0" Grid.ColumnSpan="3" Grid.RowSpan="3"
-                               IsVisible="False"
-                               HorizontalAlignment="Right"
-                               VerticalAlignment="Top"
-                               Margin="0,56,16,0"
-                               ZIndex="100" />
+            <!--  Journal flyout — floating panel anchored to the right, below the toolbar  -->
+            <views:JournalFlyoutView
+                Grid.Column="0"
+                Grid.ColumnSpan="3"
+                Grid.RowSpan="3"
+                HorizontalAlignment="Right"
+                IsVisible="False"
+                Margin="0,56,16,0"
+                VerticalAlignment="Top"
+                ZIndex="100"
+                x:Name="JournalFlyoutView" />
 
-      <!-- Debug log overlay — bottom-left, visible only in debug mode -->
-      <Border Grid.Column="0" Grid.ColumnSpan="3" Grid.RowSpan="3"
-              IsVisible="{Binding IsDebugMode}"
-              IsHitTestVisible="False"
-              HorizontalAlignment="Left"
-              VerticalAlignment="Bottom"
-              MaxWidth="500"
-              MaxHeight="180"
-              Margin="8,0,0,8"
-              ZIndex="50"
-              x:Name="DebugLogOverlayBorder">
-        <ItemsControl ItemsSource="{Binding DebugLogOverlayItems}"
-                      x:Name="DebugLogOverlayItems">
-          <ItemsControl.ItemTemplate>
-            <DataTemplate>
-              <Border Background="#CC000000"
-                      CornerRadius="3"
-                      Padding="6,2"
-                      Margin="0,0">
-                <TextBlock Text="{Binding}"
-                           FontFamily="Consolas,Courier New,monospace"
-                           FontSize="10"
-                           Foreground="#CCCCCC"
-                           TextTrimming="CharacterEllipsis" />
-                <Border.Styles>
-                  <Style Selector="Border">
-                    <Style.Animations>
-                      <Animation Duration="0:0:1" Delay="0:0:4" FillMode="Forward">
-                        <KeyFrame Cue="0%">
-                          <Setter Property="Opacity" Value="1" />
-                        </KeyFrame>
-                        <KeyFrame Cue="100%">
-                          <Setter Property="Opacity" Value="0" />
-                        </KeyFrame>
-                      </Animation>
-                    </Style.Animations>
-                  </Style>
-                </Border.Styles>
-              </Border>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-      </Border>
-    </Grid>
+            <!--  Debug log overlay — bottom-left, visible only in debug mode  -->
+            <Border
+                Grid.Column="0"
+                Grid.ColumnSpan="3"
+                Grid.RowSpan="3"
+                HorizontalAlignment="Left"
+                IsHitTestVisible="False"
+                IsVisible="{Binding IsDebugMode}"
+                Margin="8,0,0,8"
+                MaxHeight="180"
+                MaxWidth="500"
+                VerticalAlignment="Bottom"
+                ZIndex="50"
+                x:Name="DebugLogOverlayBorder">
+                <ItemsControl ItemsSource="{Binding DebugLogOverlayItems}" x:Name="DebugLogOverlayItems">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border
+                                Background="#CC000000"
+                                CornerRadius="3"
+                                Margin="0,0"
+                                Padding="6,2">
+                                <TextBlock
+                                    FontFamily="Consolas,Courier New,monospace"
+                                    FontSize="10"
+                                    Foreground="#CCCCCC"
+                                    Text="{Binding}"
+                                    TextTrimming="CharacterEllipsis" />
+                                <Border.Styles>
+                                    <Style Selector="Border">
+                                        <Style.Animations>
+                                            <Animation
+                                                Delay="0:0:4"
+                                                Duration="0:0:1"
+                                                FillMode="Forward">
+                                                <KeyFrame Cue="0%">
+                                                    <Setter Property="Opacity" Value="1" />
+                                                </KeyFrame>
+                                                <KeyFrame Cue="100%">
+                                                    <Setter Property="Opacity" Value="0" />
+                                                </KeyFrame>
+                                            </Animation>
+                                        </Style.Animations>
+                                    </Style>
+                                </Border.Styles>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </Border>
+        </Grid>
 
-    <!-- Right-edge passage tabs -->
-    <Border Grid.Row="0"
-            Grid.RowSpan="2"
-            Grid.Column="1"
-            x:Name="TabBar"
-            BorderThickness="1,0,0,0"
-            BorderBrush="{DynamicResource ThemeBorderMidBrush}"
+        <!--  Right-edge passage tabs  -->
+        <Border
             Background="{DynamicResource ThemeBackgroundBrush}"
-            Padding="6">
-      <Grid RowDefinitions="*,Auto" RowSpacing="8">
-        <ScrollViewer Grid.Row="0"
-                      VerticalScrollBarVisibility="Auto"
-                      HorizontalScrollBarVisibility="Disabled">
-          <StackPanel x:Name="TabButtonsHost" Spacing="6" />
-        </ScrollViewer>
+            BorderBrush="{DynamicResource ThemeBorderMidBrush}"
+            BorderThickness="1,0,0,0"
+            Grid.Column="1"
+            Grid.Row="0"
+            Grid.RowSpan="2"
+            Padding="6"
+            x:Name="TabBar">
+            <Grid RowDefinitions="*,Auto" RowSpacing="8">
+                <ScrollViewer
+                    Grid.Row="0"
+                    HorizontalScrollBarVisibility="Disabled"
+                    VerticalScrollBarVisibility="Auto">
+                    <StackPanel Spacing="6" x:Name="TabButtonsHost" />
+                </ScrollViewer>
 
-        <Button Grid.Row="1"
-                x:Name="AddTabButton"
-                Width="38"
-                Height="38"
-                FontSize="20"
-                Content="+"
-                ToolTip.Tip="Add passage tab"
-                Click="OnAddTabButtonClick" />
-      </Grid>
-    </Border>
+                <Button
+                    Click="OnAddTabButtonClick"
+                    Content="+"
+                    FontSize="20"
+                    Grid.Row="1"
+                    Height="38"
+                    ToolTip.Tip="Add passage tab"
+                    Width="38"
+                    x:Name="AddTabButton" />
+            </Grid>
+        </Border>
 
-    <!-- Startup loading overlay (full-shell, shown during initial auth + sync) -->
-    <Panel x:Name="StartupOverlay"
-           Grid.Row="0" Grid.RowSpan="2"
-           Grid.Column="0" Grid.ColumnSpan="2"
-           IsVisible="True"
-           Background="{DynamicResource ThemeBackgroundBrush}">
-      <StackPanel HorizontalAlignment="Center"
-                  VerticalAlignment="Center"
-                  Spacing="20"
-                  MinWidth="260">
-        <TextBlock x:Name="StartupOverlayMessage"
-                   Text="Loading…"
-                   FontSize="17"
-                   FontWeight="SemiBold"
-                   HorizontalAlignment="Center" />
-        <ProgressBar x:Name="StartupOverlayProgress"
-                     IsIndeterminate="True"
-                     Height="4" />
-        <TextBlock x:Name="StartupOverlayDetail"
-                   Text="Preparing local data..."
-                   FontSize="12"
-                   HorizontalAlignment="Center"
-                   Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+        <!--  Startup loading overlay (full-shell, shown during initial auth + sync)  -->
+        <Panel
+            Background="{DynamicResource ThemeBackgroundBrush}"
+            Grid.Column="0"
+            Grid.ColumnSpan="2"
+            Grid.Row="0"
+            Grid.RowSpan="2"
+            IsVisible="True"
+            x:Name="StartupOverlay">
+            <StackPanel
+                HorizontalAlignment="Center"
+                MinWidth="260"
+                Spacing="20"
+                VerticalAlignment="Center">
+                <TextBlock
+                    FontSize="17"
+                    FontWeight="SemiBold"
+                    HorizontalAlignment="Center"
+                    Text="Loading…"
+                    x:Name="StartupOverlayMessage" />
+                <ProgressBar
+                    Height="4"
+                    IsIndeterminate="True"
+                    x:Name="StartupOverlayProgress" />
+                <TextBlock
+                    FontSize="12"
+                    Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
+                    HorizontalAlignment="Center"
+                    Text="Preparing local data..."
+                    x:Name="StartupOverlayDetail" />
 
-        <!-- Re-sign-in prompt shown when the previous session has expired -->
-        <StackPanel x:Name="StartupReSignInPanel"
+                <!--  Re-sign-in prompt shown when the previous session has expired  -->
+                <StackPanel
                     IsVisible="False"
-                    Spacing="8">
-          <Button x:Name="StartupSignInAgainButton"
-                  Content="Sign in again"
-                  HorizontalAlignment="Center"
-                  Padding="24,8"
-                  Click="OnStartupSignInAgainButtonClick" />
-          <Button x:Name="StartupContinueWithoutSignInButton"
-                  Content="Continue without signing in"
-                  HorizontalAlignment="Center"
-                  Padding="24,8"
-                  Click="OnStartupContinueWithoutSignInButtonClick" />
-          <Button x:Name="StartupReopenBrowserButton"
-                  Content="Open browser again"
-                  HorizontalAlignment="Center"
-                  Padding="24,8"
-                  IsVisible="False"
-                  Click="OnStartupReopenBrowserButtonClick" />
-        </StackPanel>
-      </StackPanel>
-    </Panel>
+                    Spacing="8"
+                    x:Name="StartupReSignInPanel">
+                    <Button
+                        Click="OnStartupSignInAgainButtonClick"
+                        Content="Sign in again"
+                        HorizontalAlignment="Center"
+                        Padding="24,8"
+                        x:Name="StartupSignInAgainButton" />
+                    <Button
+                        Click="OnStartupContinueWithoutSignInButtonClick"
+                        Content="Continue without signing in"
+                        HorizontalAlignment="Center"
+                        Padding="24,8"
+                        x:Name="StartupContinueWithoutSignInButton" />
+                    <Button
+                        Click="OnStartupReopenBrowserButtonClick"
+                        Content="Open browser again"
+                        HorizontalAlignment="Center"
+                        IsVisible="False"
+                        Padding="24,8"
+                        x:Name="StartupReopenBrowserButton" />
+                </StackPanel>
+            </StackPanel>
+        </Panel>
 
-    <!-- Delete-confirm overlay (cross-platform modal, ZIndex above flyout) -->
-    <Panel x:Name="DeleteConfirmOverlay"
-           Grid.Row="0" Grid.RowSpan="2"
-           Grid.Column="0" Grid.ColumnSpan="2"
-           IsVisible="False"
-           Background="#88000000"
-           ZIndex="200">
-      <Border HorizontalAlignment="Center"
-              VerticalAlignment="Center"
-              Background="{DynamicResource ThemeBackgroundBrush}"
-              BorderBrush="{DynamicResource ThemeAccentBrush}"
-              BorderThickness="1"
-              CornerRadius="8"
-              Padding="24,20"
-              MinWidth="300"
-              MaxWidth="420">
-        <StackPanel Spacing="20">
-          <TextBlock x:Name="DeleteConfirmMessage"
-                     TextWrapping="Wrap"
-                     FontSize="14" />
-          <StackPanel Orientation="Horizontal"
-                      HorizontalAlignment="Right"
-                      Spacing="8">
-            <Button x:Name="DeleteConfirmCancelButton"
+        <!--  Delete-confirm overlay (cross-platform modal, ZIndex above flyout)  -->
+        <Panel
+            Background="#88000000"
+            Grid.Column="0"
+            Grid.ColumnSpan="2"
+            Grid.Row="0"
+            Grid.RowSpan="2"
+            IsVisible="False"
+            ZIndex="200"
+            x:Name="DeleteConfirmOverlay">
+            <Border
+                Background="{DynamicResource ThemeBackgroundBrush}"
+                BorderBrush="{DynamicResource ThemeAccentBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                HorizontalAlignment="Center"
+                MaxWidth="420"
+                MinWidth="300"
+                Padding="24,20"
+                VerticalAlignment="Center">
+                <StackPanel Spacing="20">
+                    <TextBlock
+                        FontSize="14"
+                        TextWrapping="Wrap"
+                        x:Name="DeleteConfirmMessage" />
+                    <StackPanel
+                        HorizontalAlignment="Right"
+                        Orientation="Horizontal"
+                        Spacing="8">
+                        <Button
+                            Content="Cancel"
+                            Padding="16,6"
+                            x:Name="DeleteConfirmCancelButton" />
+                        <Button
+                            Content="Delete"
+                            Padding="16,6"
+                            x:Name="DeleteConfirmOkButton" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Panel>
+
+        <!--  Sign-in in progress overlay (floats above all content while browser auth is open)  -->
+        <Panel
+            Background="{DynamicResource ThemeBackgroundBrush}"
+            Grid.Column="0"
+            Grid.ColumnSpan="2"
+            Grid.Row="0"
+            Grid.RowSpan="2"
+            IsVisible="False"
+            x:Name="SignInProgressOverlay">
+            <StackPanel
+                HorizontalAlignment="Center"
+                MinWidth="260"
+                Spacing="20"
+                VerticalAlignment="Center">
+                <TextBlock
+                    FontSize="17"
+                    FontWeight="SemiBold"
+                    HorizontalAlignment="Center"
+                    Text="Waiting for sign-in…"
+                    x:Name="SignInStatusText" />
+                <ProgressBar Height="4" IsIndeterminate="True" />
+                <TextBlock
+                    FontSize="12"
+                    Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
+                    HorizontalAlignment="Center"
+                    MaxWidth="300"
+                    Text="A sign-in page has been opened in your browser."
+                    TextAlignment="Center"
+                    TextWrapping="Wrap"
+                    x:Name="SignInStatusSubText" />
+                <Button
+                    Click="OnReopenBrowserButtonClick"
+                    Content="Open browser again"
+                    HorizontalAlignment="Center"
+                    Padding="24,8"
+                    x:Name="ReopenBrowserButton" />
+                <Button
+                    Click="OnCancelSignInButtonClick"
                     Content="Cancel"
-                    Padding="16,6" />
-            <Button x:Name="DeleteConfirmOkButton"
-                    Content="Delete"
-                    Padding="16,6" />
-          </StackPanel>
-        </StackPanel>
-      </Border>
-    </Panel>
-
-    <!-- Sign-in in progress overlay (floats above all content while browser auth is open) -->
-    <Panel x:Name="SignInProgressOverlay"
-           Grid.Row="0" Grid.RowSpan="2"
-           Grid.Column="0" Grid.ColumnSpan="2"
-           IsVisible="False"
-           Background="{DynamicResource ThemeBackgroundBrush}">
-      <StackPanel HorizontalAlignment="Center"
-                  VerticalAlignment="Center"
-                  Spacing="20"
-                  MinWidth="260">
-        <TextBlock x:Name="SignInStatusText"
-                   Text="Waiting for sign-in…"
-                   FontSize="17"
-                   FontWeight="SemiBold"
-                   HorizontalAlignment="Center" />
-        <ProgressBar IsIndeterminate="True" Height="4" />
-        <TextBlock x:Name="SignInStatusSubText"
-                   Text="A sign-in page has been opened in your browser."
-                   FontSize="12"
-                   HorizontalAlignment="Center"
-                   TextWrapping="Wrap"
-                   TextAlignment="Center"
-                   MaxWidth="300"
-                   Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
-        <Button x:Name="ReopenBrowserButton"
-                Content="Open browser again"
-                HorizontalAlignment="Center"
-                Padding="24,8"
-                Click="OnReopenBrowserButtonClick" />
-        <Button x:Name="CancelSignInButton"
-                Content="Cancel"
-                HorizontalAlignment="Center"
-                Padding="24,8"
-                Click="OnCancelSignInButtonClick" />
-      </StackPanel>
-    </Panel>
-  </Grid>
+                    HorizontalAlignment="Center"
+                    Padding="24,8"
+                    x:Name="CancelSignInButton" />
+            </StackPanel>
+        </Panel>
+    </Grid>
 </UserControl>
