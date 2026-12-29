@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chapter scrollbar prototype (throwaway)</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Inter, "Segoe UI", sans-serif; background: #777; }
+  header { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; padding: 10px 16px;
+           background: #222; color: #eee; font-size: 13px; }
+  header label { display: flex; gap: 6px; align-items: center; }
+
+  #device { position: relative; margin: 16px auto; width: 420px; height: 720px; max-width: 100%;
+            overflow: hidden; border-radius: 14px; box-shadow: 0 10px 40px #0006;
+            --bg: #fff; --fg: #222; --tick: #9a9a9a; --accent: #2f7fd6; --on-accent: #fff;
+            background: var(--bg); color: var(--fg); }
+  #device.sepia { --bg: #f4ecd8; --fg: #43372a; --tick: #a08f74; --accent: #8a5a2b; }
+  #device.dark  { --bg: #121212; --fg: #d6d6d6; --tick: #6f6f6f; --accent: #8ab4f8; --on-accent: #0b1a33; }
+
+  #scroller { position: absolute; inset: 0; overflow-y: scroll; scrollbar-width: none; padding-right: 48px; }
+  #scroller::-webkit-scrollbar { display: none; }
+  h2 { margin: 0; padding: 0 20px; height: 48px; line-height: 56px; font-size: 20px; }
+  p  { margin: 0; padding: 0 20px; height: 24px; line-height: 24px; white-space: nowrap; overflow: hidden;
+       font-family: Georgia, serif; font-size: 15px; }
+  p sup { opacity: .5; margin-right: 4px; }
+
+  #rail { position: absolute; top: 8px; bottom: 8px; right: 0; width: 46px; touch-action: none;
+          cursor: pointer; user-select: none; }
+  #marks { position: absolute; inset: 0; transition: opacity .25s; }
+  .tick  { position: absolute; right: 4px; height: 1px; width: 6px; background: var(--tick); }
+  .tick.major { width: 11px; }
+  .num   { position: absolute; right: 19px; transform: translateY(-50%); font-size: 10.5px; line-height: 1;
+           color: var(--tick); font-variant-numeric: tabular-nums;
+           text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg), 0 0 3px var(--bg); }
+
+  /* Thumb: pill with a point on the right, tip sits on the rail at the current position. */
+  #thumb { position: absolute; right: 3px; height: 28px; min-width: 40px; padding: 0 14px 0 10px;
+           transform: translateY(-50%); display: flex; align-items: center; justify-content: center;
+           background: var(--accent); color: var(--on-accent); font-size: 14px; font-weight: 600;
+           font-variant-numeric: tabular-nums; cursor: grab;
+           clip-path: polygon(0 0, calc(100% - 11px) 0, 100% 50%, calc(100% - 11px) 100%, 0 100%);
+           border-radius: 8px 0 0 8px; }
+  #rail.dragging #thumb { cursor: grabbing; }
+  #device.idle-hidden #marks { opacity: 0; }
+</style>
+</head>
+<body>
+<header>
+  <label>Book <select id="book"><option>Psalms</option><option>Genesis</option><option>John</option></select></label>
+  <label>Height <select id="height"><option value="720">Phone</option><option value="900">Tablet</option><option value="560">Short / landscape</option></select></label>
+  <label>Theme <select id="theme"><option value="">White</option><option value="sepia">Sepia</option><option value="dark">Dark</option></select></label>
+  <label>Numbers <select id="strategy"><option value="round">Round numbers first</option><option value="greedy">Whatever fits, top down</option></select></label>
+  <label>Number spacing <input id="gap" type="range" min="12" max="48" value="18"> <span id="gapOut"></span></label>
+  <label>Ticks &amp; numbers <select id="vis"><option value="always">Always shown</option><option value="scroll">Only while scrolling</option></select></label>
+</header>
+
+<div id="device">
+  <div id="scroller"></div>
+  <div id="rail"><div id="marks"></div><div id="thumb">1</div></div>
+</div>
+
+<script>
+// Verses per chapter: stands in for paragraph counts, so chapters have realistic uneven lengths.
+const BOOKS = {
+  Psalms: "6,12,8,8,12,10,17,9,20,18,7,8,6,7,5,11,15,50,14,9,13,31,6,10,22,12,14,9,11,12,24,11,22,22,28,12,40,22,13,17,13,11,5,26,17,11,9,14,20,23,19,9,6,7,23,13,11,11,17,12,8,12,11,10,13,20,7,35,36,5,24,20,28,23,10,12,20,72,13,19,16,8,18,12,13,17,7,18,52,17,16,15,5,23,11,13,12,9,9,5,8,28,22,35,45,48,43,13,31,7,10,10,9,8,18,19,2,29,176,7,8,9,4,8,5,6,5,6,8,8,3,18,3,3,21,26,9,8,24,13,10,7,12,15,21,10,20,14,9,6",
+  Genesis: "31,25,24,26,32,22,24,22,29,32,32,20,18,24,21,16,27,33,38,18,34,24,20,67,34,35,46,22,35,43,55,32,20,31,29,43,36,30,23,23,57,38,34,34,28,34,31,22,33,26",
+  John: "51,25,36,54,47,71,53,59,41,42,57,50,38,31,27,33,26,40,42,31,25",
+};
+
+const $ = id => document.getElementById(id);
+const device = $("device"), scroller = $("scroller"), rail = $("rail"), marks = $("marks"), thumb = $("thumb");
+let starts = [], total = 1, hideTimer;
+
+function loadBook() {
+  const name = $("book").value;
+  const counts = BOOKS[name].split(",").map(Number);
+  scroller.innerHTML = counts.map((n, c) =>
+    `<section><h2>${name === "Psalms" ? "Psalm" : name} ${c + 1}</h2>` +
+    Array.from({ length: n }, (_, v) => `<p><sup>${v + 1}</sup>Placeholder verse text for layout only, not real scripture.</p>`).join("") +
+    `</section>`).join("");
+  scroller.scrollTop = 0;
+  starts = [...scroller.children].map(s => s.offsetTop);
+  total = scroller.scrollHeight;
+  buildMarks();
+}
+
+// Position is a fraction 0..1 of the scroll range. A tick at starts[i]/total and a thumb at this fraction
+// line up exactly when the "reading line" (which slides from screen top to bottom) reaches that chapter.
+const fraction = () => scroller.scrollTop / Math.max(1, total - scroller.clientHeight);
+
+function chapterAt(f) {
+  const y = f * total + 1;
+  let i = 0;
+  while (i + 1 < starts.length && starts[i + 1] <= y) i++;
+  return i + 1;
+}
+
+function pickLabels(ys, gap) {
+  const n = ys.length;
+  const order = ys.map((_, i) => i + 1);
+  if ($("strategy").value === "round") {
+    const rank = c => (c === 1 || c === n) ? 0 : c % 50 === 0 ? 1 : c % 10 === 0 ? 2 : c % 5 === 0 ? 3 : 4;
+    order.sort((a, b) => rank(a) - rank(b) || a - b);
+  }
+  const chosen = [];
+  for (const c of order)
+    if (chosen.every(o => Math.abs(ys[o - 1] - ys[c - 1]) >= gap)) chosen.push(c);
+  return new Set(chosen);
+}
+
+function buildMarks() {
+  const h = rail.clientHeight;
+  const ys = starts.map(s => Math.round(s / total * h)); // whole pixels: 1px lines stay equally crisp
+  const labels = pickLabels(ys, +$("gap").value);
+  $("gapOut").textContent = $("gap").value + "px";
+  let html = "", lastTick = -99;
+  ys.forEach((y, i) => {
+    const major = labels.has(i + 1);
+    // Skip an unlabelled tick that would smear into its neighbour.
+    if (!major && y - lastTick < 3) return;
+    lastTick = y;
+    html += `<div class="tick${major ? " major" : ""}" style="top:${y}px"></div>`;
+    if (major) html += `<div class="num" data-y="${y}" style="top:${y}px">${i + 1}</div>`;
+  });
+  marks.innerHTML = html;
+  update();
+}
+
+function update() {
+  const f = Math.min(1, Math.max(0, fraction()));
+  const y = f * rail.clientHeight;
+  thumb.style.top = y + "px";
+  thumb.textContent = chapterAt(f);
+  // Hide numbers the thumb is sitting on.
+  for (const el of marks.querySelectorAll(".num"))
+    el.style.visibility = Math.abs(el.dataset.y - y) < 18 ? "hidden" : "";
+}
+
+function wake() {
+  device.classList.remove("idle-hidden");
+  clearTimeout(hideTimer);
+  if ($("vis").value === "scroll" && !rail.classList.contains("dragging"))
+    hideTimer = setTimeout(() => device.classList.add("idle-hidden"), 1200);
+}
+
+function dragTo(e) {
+  const r = rail.getBoundingClientRect();
+  const f = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+  scroller.scrollTop = f * (total - scroller.clientHeight);
+  update();
+}
+
+rail.addEventListener("pointerdown", e => { rail.setPointerCapture(e.pointerId); rail.classList.add("dragging"); wake(); dragTo(e); e.preventDefault(); });
+rail.addEventListener("pointermove", e => { if (rail.classList.contains("dragging")) dragTo(e); });
+for (const ev of ["pointerup", "pointercancel"])
+  rail.addEventListener(ev, () => { rail.classList.remove("dragging"); wake(); });
+scroller.addEventListener("scroll", () => { update(); wake(); });
+
+$("book").onchange = loadBook;
+$("height").onchange = () => { device.style.height = $("height").value + "px"; total = scroller.scrollHeight; buildMarks(); };
+$("theme").onchange = () => device.className = $("theme").value;
+$("strategy").onchange = $("gap").oninput = buildMarks;
+$("vis").onchange = () => { device.classList.toggle("idle-hidden", $("vis").value === "scroll"); };
+
+loadBook();
+</script>
+</body>
+</html>
