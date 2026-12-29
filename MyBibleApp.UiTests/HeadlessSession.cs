@@ -1,5 +1,7 @@
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Threading;
 using MyBibleApp.Services.Sync;
 using MyBibleApp.UiTests.Support;
 
@@ -19,11 +21,20 @@ public static class HeadlessEntry
 /// Process-wide headless UI session. Started lazily on first use: points all app state at a throw-away temp dir,
 /// turns Google sync off, then boots <see cref="HeadlessUnitTestSession"/>. Env vars must be set before any app
 /// type is touched (static initialisers read them once).
+/// <para>
+/// One application and UI dispatcher serve the whole run (<see cref="AvaloniaTestIsolationLevel.PerAssembly"/>), as in
+/// the real app. Do not switch to Avalonia's per-test default: the app has work that outlives a test (delayed
+/// continuations, thread-pool loads) and posts to <see cref="Dispatcher.UIThread"/> when done. Per test, that
+/// dispatcher is torn down and rebuilt, so such a post can make a pool thread the "UI thread" (next test fails with
+/// "a different thread owns it"), and teardown gives up on queued work after 5s ("You've caused dispatcher loop").
+/// Isolation between tests comes from closing each test's windows and from <see cref="ResetAppState"/>.
+/// </para>
 /// </summary>
 public static class HeadlessSession
 {
     private static readonly object Gate = new();
     private static HeadlessUnitTestSession? _session;
+    private static readonly List<Window> TestWindows = new(); // UI thread only
 
     /// <summary>Temp data dir for this test run (what <see cref="AppPaths.Root"/> resolves to).</summary>
     public static string DataDir { get; private set; } = "";
@@ -49,7 +60,10 @@ public static class HeadlessSession
             try { SeedUsxCache(); }
             catch (Exception ex) { Console.WriteLine($"USX cache seeding skipped ({ex.GetType().Name}: {ex.Message}); the app will live-fetch."); }
 
-            _session = HeadlessUnitTestSession.StartNew(typeof(HeadlessEntry));
+            _session = HeadlessUnitTestSession.StartNew(typeof(HeadlessEntry), AvaloniaTestIsolationLevel.PerAssembly);
+            // The application is only built by the first dispatch. Do it now: whichever thread touches
+            // Dispatcher.UIThread first owns it for good, so nothing else may get there before the session thread.
+            _session.Dispatch(() => { }, CancellationToken.None).GetAwaiter().GetResult();
         }
     }
 
@@ -85,12 +99,8 @@ public static class HeadlessSession
         }
     }
 
-    /// <summary>Runs <paramref name="body"/> on the headless UI thread and returns when it completes.</summary>
-    public static Task Run(Action body)
-    {
-        EnsureStarted();
-        return _session!.Dispatch(body, CancellationToken.None);
-    }
+    /// <summary>Closes <paramref name="window"/> when the running test ends, however it ends. Call on the UI thread.</summary>
+    public static void CloseAfterTest(Window window) => TestWindows.Add(window);
 
     /// <summary>
     /// Runs an async <paramref name="body"/> on the headless UI thread, pumping its dispatcher until it finishes, and
@@ -100,6 +110,20 @@ public static class HeadlessSession
     public static Task RunAsync(Func<Task> body)
     {
         EnsureStarted();
-        return _session!.Dispatch<object?>(async () => { await body(); return null; }, CancellationToken.None);
+        return _session!.Dispatch<object?>(async () =>
+        {
+            try
+            {
+                await body();
+            }
+            finally
+            {
+                // The app outlives the test, so a window left open would keep loading and animating under later ones.
+                foreach (var window in TestWindows) window.Close();
+                TestWindows.Clear();
+            }
+
+            return null;
+        }, CancellationToken.None);
     }
 }

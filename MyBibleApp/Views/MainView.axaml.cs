@@ -3127,6 +3127,9 @@ public partial class MainView : UserControl
             // Position viewport at the start of loaded content so text is visible immediately.
             // TopPadding may be large (virtual spacer for preceding chapters), so Offset.Y = 0
             // would show empty spacer. Jump to _topSpacerHeight to land on actual content.
+            // Lay out first: until then the extent is the old window's, and the offset gets clamped to it. A clamped
+            // offset sits in the blank spacer, and the scroll checks then load chapter after chapter to fill it.
+            _paragraphList?.UpdateLayout();
             if (_paragraphScrollViewer != null)
                 _paragraphScrollViewer.Offset = new Vector(0, _topSpacerHeight);
         }

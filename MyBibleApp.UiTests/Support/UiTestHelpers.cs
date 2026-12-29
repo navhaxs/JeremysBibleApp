@@ -22,6 +22,7 @@ public static class UiTestHelpers
         if (resetState) HeadlessSession.ResetAppState();
 
         var window = new MainWindow { Width = width, Height = height };
+        HeadlessSession.CloseAfterTest(window);
         window.Show();
         Settle();
 
