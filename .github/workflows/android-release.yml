@@ -71,7 +71,7 @@ jobs:
           KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           dotnet publish MyBibleApp.Android/MyBibleApp.Android.csproj \
-            -c Release -f net10.0-android36.0 \
+            -c Release -f net10.0-android36.1 \
             -p:AcceptAndroidSDKLicenses=true -p:InstallAndroidDependencies=true \
             -p:AndroidEnableProfiledAot=false \
             -p:ApplicationVersion=${{ steps.ver.outputs.code }} \

@@ -19,7 +19,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $root      = Split-Path -Parent $PSScriptRoot
 $project   = Join-Path $root 'MyBibleApp.Android\MyBibleApp.Android.csproj'
-$framework = 'net10.0-android36.0'
+$framework = 'net10.0-android36.1'
 $package   = 'com.CompanyName.MyBibleApp'
 
 if (-not (Get-Command adb -ErrorAction SilentlyContinue)) { throw 'adb not found on PATH.' }

@@ -22,8 +22,11 @@ param(
     [string]$Alias = 'mybibleapp',
     [int]$VersionCode = 0,
     [string]$DisplayVersion = '',
-    [string]$SdkDir = 'C:\Android\Sdk',
-    [string]$Jdk = 'C:\Program Files\Microsoft\jdk-21.0.13.103-hotspot'
+    [string]$SdkDir = $(if ($env:ANDROID_HOME) { $env:ANDROID_HOME }
+        elseif (Test-Path 'C:\Android\Sdk') { 'C:\Android\Sdk' }
+        else { Join-Path $env:LOCALAPPDATA 'Android\Sdk' }),
+    [string]$Jdk = $(if ($env:JAVA_HOME -and (Test-Path $env:JAVA_HOME)) { $env:JAVA_HOME }
+        else { (Get-ChildItem 'C:\Program Files\Microsoft\jdk-21*' -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1).FullName })
 )
 
 $ErrorActionPreference = 'Stop'
@@ -54,10 +57,18 @@ function ConvertTo-PlainText([securestring]$s) {
 }
 
 $env:JAVA_HOME = $Jdk
-$env:MYBIBLE_KS_PASS = ConvertTo-PlainText (Read-Host 'Keystore password' -AsSecureString)
-$keyPass = Read-Host 'Key password (Enter = same as keystore password)' -AsSecureString
-$env:MYBIBLE_KEY_PASS = if ($keyPass.Length -eq 0) { $env:MYBIBLE_KS_PASS } else { ConvertTo-PlainText $keyPass }
+# Passwords already in MYBIBLE_KS_PASS / MYBIBLE_KEY_PASS skip the prompts (for shells without a real console).
+if (-not $env:MYBIBLE_KS_PASS) {
+    $env:MYBIBLE_KS_PASS = ConvertTo-PlainText (Read-Host 'Keystore password' -AsSecureString)
+    if (-not $env:MYBIBLE_KS_PASS) { throw 'No keystore password read. This shell has no interactive console: use a normal terminal window, or set $env:MYBIBLE_KS_PASS first.' }
+}
+if (-not $env:MYBIBLE_KEY_PASS) {
+    $keyPass = Read-Host 'Key password (Enter = same as keystore password)' -AsSecureString
+    $env:MYBIBLE_KEY_PASS = if ($keyPass.Length -eq 0) { $env:MYBIBLE_KS_PASS } else { ConvertTo-PlainText $keyPass }
+}
 
+$apk = Join-Path $repo 'MyBibleApp.Android\bin\Release\net10.0-android36.1\com.CompanyName.MyBibleApp-Signed.apk'
+$bt = Join-Path $SdkDir 'build-tools\36.0.0'
 try {
     & $dotnet build (Join-Path $repo 'MyBibleApp.Android\MyBibleApp.Android.csproj') -c Release --nologo -v q -t:Rebuild `
         -p:ApplicationVersion=$VersionCode -p:ApplicationDisplayVersion=$DisplayVersion `
@@ -66,12 +77,20 @@ try {
         -p:AndroidKeyStore=true -p:AndroidSigningKeyStore=$Keystore -p:AndroidSigningKeyAlias=$Alias `
         -p:AndroidSigningStorePass=env:MYBIBLE_KS_PASS -p:AndroidSigningKeyPass=env:MYBIBLE_KEY_PASS
     if ($LASTEXITCODE -ne 0) { throw "Build failed (exit $LASTEXITCODE). A wrong password shows up as a keytool/apksigner error above." }
+
+    # The build has been seen to leave the debug key on the APK. Sign it again here with the release key, so the
+    # result never depends on that, then refuse to go on unless the signer is the key in the keystore.
+    & (Join-Path $bt 'apksigner.bat') sign --ks $Keystore --ks-key-alias $Alias `
+        --ks-pass env:MYBIBLE_KS_PASS --key-pass env:MYBIBLE_KEY_PASS $apk
+    if ($LASTEXITCODE -ne 0) { throw "apksigner failed (exit $LASTEXITCODE). Wrong keystore or key password?" }
 }
 finally {
     Remove-Item Env:MYBIBLE_KS_PASS, Env:MYBIBLE_KEY_PASS -ErrorAction SilentlyContinue
 }
 
-$apk = Join-Path $repo 'MyBibleApp.Android\bin\Release\net10.0-android36.0\com.CompanyName.MyBibleApp-Signed.apk'
 Write-Host "`nAPK: $apk"
-& (Join-Path $SdkDir 'build-tools\36.0.0\aapt2.exe') dump badging $apk | Select-String 'versionCode' | Select-Object -First 1
-& (Join-Path $SdkDir 'build-tools\36.0.0\apksigner.bat') verify --print-certs $apk | Select-String 'DN|SHA-256'
+& (Join-Path $bt 'aapt2.exe') dump badging $apk | Select-String 'versionCode' | Select-Object -First 1
+& (Join-Path $bt 'apksigner.bat') verify --print-certs $apk | Select-String 'DN|SHA-256'
+if ((& (Join-Path $bt 'apksigner.bat') verify --print-certs $apk | Out-String) -match 'Android Debug') {
+    throw 'The APK is still signed with the Android debug key. Do not install it.'
+}
