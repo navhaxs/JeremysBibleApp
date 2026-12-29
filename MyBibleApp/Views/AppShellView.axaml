@@ -34,21 +34,23 @@
 
     <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,*">
         <!--  Debug Controls: tab strip visible only in debug mode  -->
-        <TabStrip
+        <ComboBox
             Grid.Column="0"
             Grid.Row="0"
+            HorizontalAlignment="Stretch"
             IsVisible="{Binding IsDebugMode}"
             Margin="8,4"
+            SelectedIndex="0"
             SelectionChanged="OnDebugTabSelectionChanged"
             x:Name="DebugTabStrip">
-            <TabStripItem Content="Bible Reader" />
-            <TabStripItem Content="Debug Pointer" />
-            <TabStripItem Content="Debug Drawing" />
-            <TabStripItem Content="Sync Debug" />
-            <TabStripItem Content="Theme Resources" />
-            <TabStripItem Content="Local Storage" />
-            <TabStripItem Content="Debug Logs" />
-        </TabStrip>
+            <ComboBoxItem Content="Bible Reader" />
+            <ComboBoxItem Content="Debug Pointer" />
+            <ComboBoxItem Content="Debug Drawing" />
+            <ComboBoxItem Content="Sync Debug" />
+            <ComboBoxItem Content="Theme Resources" />
+            <ComboBoxItem Content="Local Storage" />
+            <ComboBoxItem Content="Debug Logs" />
+        </ComboBox>
 
         <!--  Split-capable content area  -->
         <Grid

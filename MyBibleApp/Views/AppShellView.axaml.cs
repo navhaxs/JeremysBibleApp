@@ -1621,9 +1621,9 @@ public partial class AppShellView : UserControl
 
     private async void OnDebugTabSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (sender is not TabStrip tabStrip) return;
+        if (sender is not ComboBox picker) return;
 
-        switch (tabStrip.SelectedIndex)
+        switch (picker.SelectedIndex)
         {
             case 1:
                 SetDebugSurface(showPointer: true, showDrawing: false, showSync: false);
