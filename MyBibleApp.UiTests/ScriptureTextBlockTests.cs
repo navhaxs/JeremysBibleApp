@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Automation.Peers;
+using Avalonia.Automation.Provider;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using Avalonia.Data;
@@ -357,6 +358,99 @@ public class ScriptureTextBlockTests
         UiTestHelpers.Settle();
         Assert.NotSame(before, control.Layout);
         Assert.Equal(window.FontFamily, control.Layout!.Lines[0].Line.TextRuns[0].Properties!.Typeface.FontFamily);
+    });
+
+    // ── reference buttons, for the keyboard and screen readers ──────────────
+
+    private static List<Button> LinkButtons(ScriptureTextBlock control) =>
+        control.GetVisualDescendants().OfType<Button>().ToList();
+
+    [Theory]
+    [InlineData(PhysicalKey.Enter)]
+    [InlineData(PhysicalKey.Space)]
+    public Task Keyboard_Follows_A_Reference_Once(PhysicalKey key) => Ui(() =>
+    {
+        var (window, control) = Host(Reference());
+        var clicks = ReferenceClicks(window);
+
+        window.KeyPressQwerty(PhysicalKey.Tab, RawInputModifiers.None);
+        window.KeyPressQwerty(PhysicalKey.Tab, RawInputModifiers.None);
+        Assert.Same(LinkButtons(control)[1], window.FocusManager!.GetFocusedElement());
+        window.Screenshot("scripture-reference-focused");
+        window.KeyPressQwerty(key, RawInputModifiers.None);
+        window.KeyReleaseQwerty(key, RawInputModifiers.None);
+        UiTestHelpers.Settle();
+
+        Assert.Equal("luk", Assert.Single(clicks).BookCode);
+    });
+
+    [Fact]
+    public Task Screen_Reader_Can_Name_And_Follow_Each_Reference() => Ui(() =>
+    {
+        var (window, control) = Host(Reference());
+        var clicks = ReferenceClicks(window);
+        var peer = ControlAutomationPeer.CreatePeerForElement(control);
+        var links = peer.GetChildren();
+
+        Assert.Equal(["Matthew 5:3", "Luke 6:20"], links.Select(l => l.GetName()));
+        Assert.All(links, l => Assert.Equal(AutomationControlType.Button, l.GetAutomationControlType()));
+        Assert.Equal("(Matthew 5:3; Luke 6:20)", peer.GetName());
+
+        links[0].GetProvider<IInvokeProvider>()!.Invoke();
+        UiTestHelpers.Settle();
+        Assert.Equal("mat", Assert.Single(clicks).BookCode);
+    });
+
+    [Fact]
+    public Task A_Wrapped_Reference_Is_One_Stop() => Ui(() =>
+    {
+        var (window, control) = Host(Reference());
+        window.Width = Gutter + 75;
+        UiTestHelpers.Settle();
+        var links = control.Layout!.Links;
+        Assert.True(links.Count > 2, "a reference should wrap at this width");
+        var buttons = LinkButtons(control);
+
+        Assert.Equal(links.Count, buttons.Count);
+        Assert.Equal(2, buttons.Count(b => b.Focusable));
+        Assert.Equal(2, buttons.Count(b => ControlAutomationPeer.CreatePeerForElement(b).IsControlElement()));
+    });
+
+    [Fact]
+    public Task Hover_And_Press_Tint_The_Reference() => Ui(() =>
+    {
+        var (window, control) = Host(Reference());
+        window.Background = Brushes.White;
+        var at = At(control, control.Layout!.Links[0].Bounds.Center, window);
+        double[] Tints() => LinkButtons(control).Select(b => b.Opacity).ToArray();
+
+        Assert.Equal([0, 0], Tints());
+        window.MouseMove(at);
+        var hover = Tints();
+        Assert.True(hover[0] is > 0 and < 0.5 && hover[1] == 0);
+        window.MouseDown(at, MouseButton.Left);
+        Assert.InRange(Tints()[0], hover[0] + 0.01, 0.5);
+        UiTestHelpers.Settle();
+        window.Screenshot("scripture-reference-pressed");
+        window.MouseUp(at, MouseButton.Left);
+        window.MouseMove(new Point(200, 700));
+        Assert.Equal([0, 0], Tints());
+    });
+
+    [Fact]
+    public Task Recycling_Leaves_No_Reference_Button() => Ui(() =>
+    {
+        var (_, control) = Host(Reference());
+        var first = LinkButtons(control)[0];
+
+        control.Paragraph = P(TypographyKind.CrossReference, "(John 3:16)");
+        UiTestHelpers.Settle();
+        Assert.Same(first, Assert.Single(LinkButtons(control)));
+        Assert.Equal("John 3:16", ControlAutomationPeer.CreatePeerForElement(first).GetName());
+
+        control.Paragraph = P(TypographyKind.Prose, "Plain.");
+        UiTestHelpers.Settle();
+        Assert.Empty(LinkButtons(control));
     });
 
     // ── inside the real reader, whose list takes the pointer to scroll ───────

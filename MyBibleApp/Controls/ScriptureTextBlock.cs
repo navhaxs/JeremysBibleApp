@@ -2,12 +2,15 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -52,7 +55,14 @@ public class ScriptureTextBlock : Control
 
     private static Cursor? _handCursor;
 
+    // Tint over a reference under the pointer. The text shows through it.
+    private const double HoverOpacity = 0.15, PressedOpacity = 0.3;
+    private static readonly FuncControlTemplate<Button> LinkTemplate =
+        new((button, _) => new Border { [!Border.BackgroundProperty] = button[!Button.BackgroundProperty] });
+
     private readonly List<Button> _chips = [];
+    private readonly List<Button> _linkButtons = []; // one for each of Layout.Links, in the same order
+    private ReferenceSegment? _hoveredReference;
 
     // What Layout was made from.
     private BibleParagraph? _layoutParagraph;
@@ -127,6 +137,11 @@ public class ScriptureTextBlock : Control
             chip.Measure(new Size(GutterWidth, ParagraphLayouter.FootnotePitch));
         }
 
+        for (var i = 0; i < _linkButtons.Count; i++)
+        {
+            _linkButtons[i].Measure(Layout!.Links[i].Bounds.Size);
+        }
+
         return new Size(availableSize.Width, Layout?.Height ?? 0);
     }
 
@@ -139,6 +154,11 @@ public class ScriptureTextBlock : Control
             {
                 chip.Arrange(new Rect(_layoutWidth, y, chip.DesiredSize.Width, ParagraphLayouter.FootnotePitch));
                 y += ParagraphLayouter.FootnotePitch;
+            }
+
+            for (var i = 0; i < _linkButtons.Count; i++)
+            {
+                _linkButtons[i].Arrange(layout.Links[i].Bounds);
             }
         }
 
@@ -157,6 +177,7 @@ public class ScriptureTextBlock : Control
         DisposeLines();
         Layout = paragraph is null ? null : ParagraphLayouter.Layout(paragraph, textWidth, style);
         (_layoutParagraph, _layoutWidth, _layoutStyle) = (paragraph, textWidth, style);
+        UpdateLinkButtons();
         InvalidateVisual();
     }
 
@@ -214,32 +235,104 @@ public class ScriptureTextBlock : Control
         EndPress();
     }
 
+    /// <summary>Removes the buttons that are too many, or adds new ones, until there are <paramref name="count"/>.</summary>
+    private void Resize(List<Button> buttons, int count, Func<Button> create)
+    {
+        while (buttons.Count > count)
+        {
+            var button = buttons[^1];
+            buttons.RemoveAt(buttons.Count - 1);
+            VisualChildren.Remove(button);
+            LogicalChildren.Remove(button);
+        }
+
+        while (buttons.Count < count)
+        {
+            var button = create();
+            buttons.Add(button);
+            LogicalChildren.Add(button);
+            VisualChildren.Add(button);
+        }
+    }
+
     private void UpdateChips()
     {
         var footnotes = Paragraph?.Footnotes ?? [];
-        while (_chips.Count > footnotes.Count)
+        Resize(_chips, footnotes.Count, () =>
         {
-            var chip = _chips[^1];
-            _chips.RemoveAt(_chips.Count - 1);
-            VisualChildren.Remove(chip);
-            LogicalChildren.Remove(chip);
-        }
+            var chip = new Button { Classes = { "footnote-gutter-chip" } };
+            chip.Click += OnChipClick;
+            return chip;
+        });
 
         for (var i = 0; i < footnotes.Count; i++)
         {
-            if (i == _chips.Count)
-            {
-                var chip = new Button { Classes = { "footnote-gutter-chip" } };
-                chip.Click += OnChipClick;
-                _chips.Add(chip);
-                LogicalChildren.Add(chip);
-                VisualChildren.Add(chip);
-            }
-
             _chips[i].DataContext = footnotes[i];
             _chips[i].Content = footnotes[i].Marker;
         }
     }
+
+    /// <summary>
+    /// The buttons over the references are for the keyboard and screen readers, and tint the one under the pointer.
+    /// The pointer itself passes through them to this control: the reader does not scroll by a mouse drag that starts
+    /// on a button.
+    /// </summary>
+    private void UpdateLinkButtons()
+    {
+        var links = Layout?.Links ?? [];
+        Resize(_linkButtons, links.Count, () =>
+        {
+            var button = new Button
+            {
+                Template = LinkTemplate,
+                IsHitTestVisible = false,
+                MinWidth = 0,
+                MinHeight = 0,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                VerticalAlignment = VerticalAlignment.Stretch
+            };
+            button.Click += OnLinkButtonClick;
+            return button;
+        });
+
+        for (var i = 0; i < links.Count; i++)
+        {
+            var button = _linkButtons[i];
+            var reference = links[i].Reference;
+            // A reference that wraps has an area on each line, but is one stop for the keyboard and screen readers.
+            var isFirst = i == 0 || !ReferenceEquals(links[i - 1].Reference, reference);
+            button.Tag = reference;
+            button.Background = MutedBrush;
+            button.Focusable = isFirst;
+            AutomationProperties.SetName(button, reference.Display);
+            AutomationProperties.SetAccessibilityView(button, isFirst ? AccessibilityView.Default : AccessibilityView.Raw);
+        }
+
+        _hoveredReference = null;
+        TintLinks();
+    }
+
+    private void TintLinks()
+    {
+        foreach (var button in _linkButtons)
+        {
+            button.Opacity = ReferenceEquals(button.Tag, _pressedReference) ? PressedOpacity
+                : ReferenceEquals(button.Tag, _hoveredReference) ? HoverOpacity
+                : 0;
+        }
+    }
+
+    private void OnLinkButtonClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: ReferenceSegment reference })
+        {
+            Follow(reference);
+        }
+    }
+
+    private void Follow(ReferenceSegment reference) =>
+        RaiseEvent(new CrossRefClickedEventArgs(CrossReferenceBlock.ReferenceClickedEvent,
+            reference.BookCode, reference.Chapter, reference.Verse));
 
     private void OnChipClick(object? sender, RoutedEventArgs e)
     {
@@ -267,6 +360,7 @@ public class ScriptureTextBlock : Control
         _pressPointer = e.Pointer;
         _pressPoint = e.GetPosition(root);
         _pressedReference = ReferenceAt(e.GetPosition(this));
+        TintLinks();
         root.AddHandler(PointerMovedEvent, OnRootPointerMoved, RoutingStrategies.Tunnel, handledEventsToo: true);
         root.AddHandler(PointerReleasedEvent, OnRootPointerReleased, RoutingStrategies.Tunnel, handledEventsToo: true);
 
@@ -299,8 +393,7 @@ public class ScriptureTextBlock : Control
         EndPress();
         if (reference is not null)
         {
-            RaiseEvent(new CrossRefClickedEventArgs(CrossReferenceBlock.ReferenceClickedEvent,
-                reference.BookCode, reference.Chapter, reference.Verse));
+            Follow(reference);
         }
     }
 
@@ -319,12 +412,28 @@ public class ScriptureTextBlock : Control
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
-        if (Layout is { Links.Count: > 0 })
+        if (_linkButtons.Count > 0 && e.Pointer.Type != PointerType.Touch)
         {
-            SetCurrentValue(CursorProperty, ReferenceAt(e.GetPosition(this)) is null
-                ? null
-                : _handCursor ??= new Cursor(StandardCursorType.Hand));
+            Hover(ReferenceAt(e.GetPosition(this)));
         }
+    }
+
+    protected override void OnPointerExited(PointerEventArgs e)
+    {
+        base.OnPointerExited(e);
+        Hover(null);
+    }
+
+    private void Hover(ReferenceSegment? reference)
+    {
+        if (ReferenceEquals(reference, _hoveredReference))
+        {
+            return;
+        }
+
+        _hoveredReference = reference;
+        SetCurrentValue(CursorProperty, reference is null ? null : _handCursor ??= new Cursor(StandardCursorType.Hand));
+        TintLinks();
     }
 
     private bool HasMovedAway(PointerEventArgs e)
@@ -344,6 +453,7 @@ public class ScriptureTextBlock : Control
         _pressRoot = null;
         _pressPointer = null;
         _pressedReference = null;
+        TintLinks();
     }
 
     private void OnLongPressTimerTick(object? sender, EventArgs e)
