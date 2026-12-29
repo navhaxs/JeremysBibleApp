@@ -68,8 +68,6 @@
         <!--  ── Header ───────────────────────────────────────────────────────────  -->
         <Border
             Background="{DynamicResource M3SurfaceContainerBrush}"
-            BorderBrush="{DynamicResource ThemeBorderMidBrush}"
-            BorderThickness="0,0,0,1"
             Grid.Row="0"
             Padding="16,12">
             <Grid ColumnDefinitions="*,Auto,Auto">
