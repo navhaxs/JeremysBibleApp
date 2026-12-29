@@ -679,6 +679,10 @@ public partial class AppShellView : UserControl
         _primaryView?.ApplyTheme(theme);
         LogStartup("theme loaded and applied");
 
+        // Loaded before the tabs, so the first chapter can be laid out in the chosen font.
+        await _appVM.LoadReadingFontFromStorageAsync();
+        LogStartup("reading font loaded");
+
         var overlay = this.FindControl<Panel>("StartupOverlay");
 
         _isRestoringTabs = true;

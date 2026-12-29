@@ -17,6 +17,7 @@ public class AppViewModel : ViewModelBase, IDisposable
     private const string DebugModeKey = "IsDebugMode";
     private const string TabBarVisibleKey = "IsTabBarVisible";
     private const string ThemeKey = "SelectedThemeId";
+    private const string ReadingFontKey = "SelectedReadingFontId";
     private const string InfiniteScrollEnabledKey = "IsInfiniteScrollEnabled";
     private const int DebugOverlayMaxLines = 12;
 
@@ -250,6 +251,51 @@ public class AppViewModel : ViewModelBase, IDisposable
                 {
                     _selectedThemeId = stored;
                     this.RaisePropertyChanged(nameof(SelectedThemeId));
+                });
+        }
+        catch { /* best-effort */ }
+    }
+
+    // ── Reading Font ─────────────────────────────────────────────────────────
+
+    private string _selectedReadingFontId = Models.ReadingFont.Default.Id;
+
+    public string SelectedReadingFontId
+    {
+        get => _selectedReadingFontId;
+        set
+        {
+            if (_selectedReadingFontId == value) return;
+            this.RaiseAndSetIfChanged(ref _selectedReadingFontId, value);
+            this.RaisePropertyChanged(nameof(SelectedReadingFont));
+            _ = PersistReadingFontAsync(value);
+        }
+    }
+
+    public Models.ReadingFont SelectedReadingFont => Models.ReadingFont.GetById(_selectedReadingFontId);
+
+    private async Task PersistReadingFontAsync(string fontId)
+    {
+        if (_localStorageProvider == null) return;
+        try
+        {
+            await _localStorageProvider.SaveAsync(ReadingFontKey, fontId).ConfigureAwait(false);
+        }
+        catch { /* best-effort */ }
+    }
+
+    public async Task LoadReadingFontFromStorageAsync()
+    {
+        if (_localStorageProvider == null) return;
+        try
+        {
+            var stored = await _localStorageProvider.GetAsync(ReadingFontKey).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(stored))
+                await Dispatcher.UIThread.InvokeAsync(() =>
+                {
+                    _selectedReadingFontId = stored;
+                    this.RaisePropertyChanged(nameof(SelectedReadingFontId));
+                    this.RaisePropertyChanged(nameof(SelectedReadingFont));
                 });
         }
         catch { /* best-effort */ }
