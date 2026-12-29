@@ -2,6 +2,7 @@ using System;
 using System.Threading;
 using Avalonia.Controls;
 using Avalonia;
+using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
@@ -84,7 +85,7 @@ public partial class DebugLogsView : UserControl
         var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
         if (clipboard == null) return;
 
-        await clipboard.SetTextAsync(ScrollTrace.Snapshot());
+        await clipboard.SetValueAsync(DataFormat.Text, ScrollTrace.Snapshot());
         UpdateTraceStatus($"copied {ScrollTrace.Count} lines");
     }
 
