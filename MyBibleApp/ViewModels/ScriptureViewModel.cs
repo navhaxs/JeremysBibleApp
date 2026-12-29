@@ -39,6 +39,7 @@ public class ScriptureViewModel : ViewModelBase, IDisposable
     private string _status = string.Empty;
     private IReadOnlyList<BibleParagraph> _paragraphs = [];
     private IReadOnlyList<BibleParagraph> _introLayoutParagraphs = [];
+    private IReadOnlyList<BibleParagraph> _typographyParagraphs = [];
 
     private IReadOnlyList<ScriptureLookupBook> _lookupBooks = [];
     private IReadOnlyList<int> _lookupChapters = [];
@@ -90,7 +91,7 @@ public class ScriptureViewModel : ViewModelBase, IDisposable
                 {
                     Header = "Bible content unavailable";
                     Status = $"Failed to load USX asset: {ex.Message}";
-                    SetParagraphs([], []);
+                    SetParagraphs([], [], []);
                 });
             }
         }, ct);
@@ -121,13 +122,19 @@ public class ScriptureViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>The paragraphs to display under the given layout engine version.</summary>
-    public IReadOnlyList<BibleParagraph> ParagraphsFor(int layoutEngineVersion) =>
-        layoutEngineVersion >= JournalLayout.FrontMatterVersion ? _introLayoutParagraphs : _paragraphs;
-
-    private void SetParagraphs(IReadOnlyList<BibleParagraph> paragraphs, IReadOnlyList<BibleParagraph> introLayoutParagraphs)
+    public IReadOnlyList<BibleParagraph> ParagraphsFor(int layoutEngineVersion) => layoutEngineVersion switch
     {
-        // Intro list first: the change notification for Paragraphs must see both.
+        >= JournalLayout.TypographyVersion => _typographyParagraphs,
+        >= JournalLayout.FrontMatterVersion => _introLayoutParagraphs,
+        _ => _paragraphs
+    };
+
+    private void SetParagraphs(IReadOnlyList<BibleParagraph> paragraphs, IReadOnlyList<BibleParagraph> introLayoutParagraphs,
+        IReadOnlyList<BibleParagraph> typographyParagraphs)
+    {
+        // Paragraphs last: its change notification must see all three.
         _introLayoutParagraphs = introLayoutParagraphs;
+        _typographyParagraphs = typographyParagraphs;
         Paragraphs = paragraphs;
     }
 
@@ -353,7 +360,11 @@ public class ScriptureViewModel : ViewModelBase, IDisposable
         _bookCode = book.Code;
         _bookTitle = _bookNameProvider.GetEnglishName(book.Code);
 
-        SetParagraphs(book.Paragraphs, book.IntroLayoutParagraphs);
+        // The title above the first chapter is the name the picker uses, not the translation's own.
+        var typography = book.TypographyParagraphs
+            .Select(p => p.Kind == TypographyKind.BookTitle ? p with { Text = _bookTitle } : p)
+            .ToList();
+        SetParagraphs(book.Paragraphs, book.IntroLayoutParagraphs, typography);
         Status = $"Loaded {book.VerseCount} verses across {book.Paragraphs.Count} paragraphs. {sourceStatus}";
 
         var initialBook = _lookupBooks.FirstOrDefault(b =>

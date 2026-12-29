@@ -44,10 +44,25 @@ public sealed class JournalLayout
     // 4 = a book introduction is shown as front matter (title, heading, text, small copyright line) ahead of
     // chapter 1. Older journals keep the previous paragraph list (BibleBook.Paragraphs). Also 4: a chapter's
     // opening heading sits on the chapter number's baseline instead of at its top.
+    // 5 = the text is set like a book: own paragraph list (BibleBook.TypographyParagraphs) drawn by
+    // ScriptureTextBlock, in the font the journal names, with margins that do not depend on the device.
     public int LayoutEngineVersion { get; init; } = 1;
-    public const int CurrentVersion = 4;
+    public const int CurrentVersion = 5;
     public const int FrontMatterVersion = 4;
     public const int TitleBaselineVersion = 4;
+    public const int TypographyVersion = 5;
+
+    /// <summary>The layout a journal is created with. <paramref name="fontLabel"/> is a <see cref="ReadingFont.Label"/>.</summary>
+    public static JournalLayout ForNewJournal(string fontLabel) => new()
+    {
+        TextColumnWidthDip = 600,
+        LeftMarginDip = 80,
+        RightMarginDip = 115,
+        FontFamily = fontLabel,
+        FontSizeDip = 19,
+        LineHeightDip = 30,
+        LayoutEngineVersion = CurrentVersion
+    };
 
     [JsonIgnore]
     public double TotalWidthDip => LeftMarginDip + TextColumnWidthDip + RightMarginDip;

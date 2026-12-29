@@ -80,7 +80,8 @@ public class ReferenceNavigationTests
                     .Where(x => x.Height > 0 && x.Top + x.Height > 1)
                     .MinBy(x => x.Top);
                 Assert.Equal(119, top.Paragraph.StartChapter);
-                Assert.True(top.Paragraph.HasChapterDropCap, "the chapter's opening should be at the top of the screen");
+                var opening = list.Items.Cast<BibleParagraph>().First(p => p.StartChapter == 119);
+                Assert.True(ReferenceEquals(opening, top.Paragraph), "the chapter's opening should be at the top of the screen");
                 Assert.InRange(top.Top, -1, 1);
             }
             finally

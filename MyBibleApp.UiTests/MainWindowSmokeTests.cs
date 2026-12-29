@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using MyBibleApp.Services.Sync;
 using MyBibleApp.UiTests.Support;
+using MyBibleApp.Views;
 using Xunit;
 
 namespace MyBibleApp.UiTests;
@@ -18,7 +19,8 @@ public class MainWindowSmokeTests
             // Fresh state (OpenMainWindow resets it): the default chapter is Genesis 1:1, and its text must have rendered.
             var loaded = UiTestHelpers.WaitUntil(() =>
                 window.FindByName<Button>("HeaderLookupButton")?.Content is TextBlock { Text: "Genesis 1:1" }
-                && window.FindByText<TextBlock>("The Creation") != null);
+                && window.FindByName<MainView>("MainView") is { } main
+                && ReaderTestActions.FindParagraph(main, "The Creation") != null);
             Assert.True(loaded, "default chapter never loaded: expected header 'Genesis 1:1' and the 'The Creation' heading");
 
             Assert.NotNull(window.CaptureRenderedFrame());

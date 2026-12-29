@@ -1105,6 +1105,7 @@ public partial class AppShellView : UserControl
 
         _journalFlyoutVm.CurrentBookCode = vm.BookCode;
         _journalFlyoutVm.CurrentChapter = vm.SelectedLookupChapter;
+        _journalFlyoutVm.ReadingFontLabel = _appVM.SelectedReadingFont.Label;
         _journalFlyoutVm.HasEphemeralStrokes = _tabEphemeralStrokes[vm].Count > 0;
         _journalFlyoutVm.SetActiveJournal(_tabActiveJournalIds.TryGetValue(vm, out var jid) ? jid : null);
 
@@ -1201,16 +1202,7 @@ public partial class AppShellView : UserControl
             StartVerse = 1,
             EndChapter = vm.SelectedLookupChapter,
             EndVerse = 999,
-            Layout = new JournalLayout
-            {
-                TextColumnWidthDip = 600,
-                LeftMarginDip = 80,
-                RightMarginDip = 115,
-                FontFamily = "Inter",
-                FontSizeDip = 16,
-                LineHeightDip = 24,
-                LayoutEngineVersion = JournalLayout.CurrentVersion
-            }
+            Layout = JournalLayout.ForNewJournal(_appVM.SelectedReadingFont.Label)
         };
         var result = await SharedSyncRuntime.Instance.JournalStore.CreateJournalAsync(request);
         if (!result.IsSuccess) return;

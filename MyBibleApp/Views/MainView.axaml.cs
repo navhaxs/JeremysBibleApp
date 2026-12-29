@@ -171,6 +171,7 @@ public partial class MainView : UserControl
     private Button? _activeColorSwatch;
     private bool _suppressToolbarUpdates;
     private int _activeLayoutEngineVersion = JournalLayout.CurrentVersion;
+    private bool _journalActive;
 
     private const double LeftBufferDip = 850;   // virtual left overflow zone for pre-existing annotations
     private double _journalHomePanX;            // HScroll home: LeftBufferDip - layout.LeftMarginDip when journal active, 0 otherwise
@@ -181,11 +182,6 @@ public partial class MainView : UserControl
     // the loaded strokes' actual extent requires, with a visible native scrollbar covering the
     // difference. This keeps the column centered and scrollbar hidden when nothing overflows.
     private const double DesktopExtentPaddingDip = 40;
-
-    // Reading-margin left inset (constant) and responsive right inset — the right margin/touch
-    // zone shrinks below NarrowViewportBreakpointDip so it doesn't eat too much text width on phones.
-    private const double BaseLeftMarginDip = 24;
-    private const double WideRightMarginDip = 64;
 
     // Palm rejection: a touch contact that lands within this radius of the pen's last known
     // position, within this grace window of its last activity, is the heel of the drawing hand
@@ -205,8 +201,6 @@ public partial class MainView : UserControl
     // re-baseline the pan-start point once it ends, so a real finger swipe still scrolls (just
     // ~100ms later) while a settling palm that then goes still triggers no scroll at all.
     private static readonly TimeSpan AnnotationTouchSettleWindow = TimeSpan.FromMilliseconds(100);
-    private const double NarrowRightMarginDip = 32;
-    private const double NarrowViewportBreakpointDip = 500;
 
     private static readonly UiPreferencesStore _uiPrefsStore = new();
     private static bool _uiPrefsLoadStarted;
@@ -374,6 +368,7 @@ public partial class MainView : UserControl
 
             if (DataContext is MyBibleApp.ViewModels.ScriptureViewModel vm)
             {
+                ApplyReadingFont();
                 _paragraphs = vm.ParagraphsFor(_activeLayoutEngineVersion);
                 _subscribedVm = vm;
                 vm.PropertyChanged += OnVmPropertyChanged;
@@ -428,8 +423,12 @@ public partial class MainView : UserControl
             _paragraphList.AddHandler(
                 Controls.CrossReferenceBlock.ReferenceClickedEvent,
                 OnCrossReferenceClicked);
+            _paragraphList.AddHandler(
+                ScriptureTextBlock.FootnoteClickedEvent,
+                (_, e) => ShowFootnote(e.Footnote, e.Anchor));
             // A journal layout may have been set before the list existed.
             ApplyParagraphTemplateForLayout();
+            ApplyReadingFont();
         }
         _annotationToggle = this.FindControl<ToggleButton>("AnnotationToggle");
         _appMenuButton    = this.FindControl<Button>("AppMenuButton");
@@ -2466,26 +2465,31 @@ public partial class MainView : UserControl
         }
     }
 
-    // XAML defaults the list to ParagraphTemplateCurrent, which is what a fresh (no-journal) view uses.
-    private bool _legacyParagraphTemplateActive;
+    private const string LegacyParagraphTemplate = "ParagraphTemplateLegacy";
 
-    // Layout engine v3 changed how paragraphs are laid out (chapter number on its own line, footnote chips in the
-    // gutter). A journal saved under v1/v2 keeps rendering with the frozen legacy template so its ink anchors
-    // stay exactly where they were drawn; everything else (no journal, new journals) gets v3.
+    // The key of the list's item template. This is also the XAML's default: what a view with no journal uses.
+    private string _paragraphTemplate = "ParagraphTemplateV5";
+
+    // There is one template per generation of the layout engine: v1 and v2, v3 and v4, v5. A journal keeps rendering
+    // with the one it was saved under, so its ink anchors stay exactly where they were drawn.
     private void ApplyParagraphTemplateForLayout()
     {
         if (_paragraphList == null) return;
 
-        var legacy = _activeLayoutEngineVersion < 3;
-        if (legacy == _legacyParagraphTemplateActive) return;
+        var key = _activeLayoutEngineVersion switch
+        {
+            >= JournalLayout.TypographyVersion => "ParagraphTemplateV5",
+            >= 3 => "ParagraphTemplateV3AndV4",
+            _ => LegacyParagraphTemplate
+        };
+        if (key == _paragraphTemplate) return;
 
-        var key = legacy ? "ParagraphTemplateLegacy" : "ParagraphTemplateCurrent";
         if (!this.TryFindResource(key, out var resource) || resource is not Avalonia.Controls.Templates.IDataTemplate template)
             return;
 
         _paragraphList.ItemTemplate = template;
-        _legacyParagraphTemplateActive = legacy;
-        UpdateResponsiveRightMargin(); // the right margin moves between list padding (legacy) and the item gutter (v3)
+        _paragraphTemplate = key;
+        UpdateResponsiveRightMargin(); // the right margin moves between list padding (legacy) and the item gutter (v3 on)
     }
 
     // Applies layout-version-dependent display flags before adding to _windowedItems.
@@ -2493,6 +2497,8 @@ public partial class MainView : UserControl
     // in FindParagraphIndex can still identify the paragraph in _paragraphs.
     private BibleParagraph PrepareForDisplay(BibleParagraph para)
     {
+        if (_activeLayoutEngineVersion >= JournalLayout.TypographyVersion) return para;
+
         var poetryLevel = para.IsPoetry && _activeLayoutEngineVersion >= 2 ? para.PoetryIndentLevel : 0;
         var titleOnBaseline = _activeLayoutEngineVersion >= JournalLayout.TitleBaselineVersion
             && para.IsHeading && para.HasChapterDropCap;
@@ -3808,6 +3814,25 @@ public partial class MainView : UserControl
             Dispatcher.UIThread.Post(UpdateTranslationRadioSelection, DispatcherPriority.Loaded);
         if (e.PropertyName == nameof(AppViewModel.IsInfiniteScrollEnabled))
             ApplyInfiniteScrollModeChanged();
+        if (e.PropertyName == nameof(AppViewModel.SelectedReadingFont))
+            OnReadingFontChanged();
+    }
+
+    // The reader's own choice of font. A journal keeps the font it was drawn in.
+    private void ApplyReadingFont()
+    {
+        if (_paragraphList != null && !_journalActive && DataContext is ScriptureViewModel vm)
+            _paragraphList.FontFamily = vm.AppVM.SelectedReadingFont.Family;
+    }
+
+    private void OnReadingFontChanged()
+    {
+        if (_paragraphList == null || _journalActive || DataContext is not ScriptureViewModel vm) return;
+
+        var (chapter, verse) = (vm.SelectedLookupChapter, vm.SelectedLookupVerse);
+        var shapeBefore = TextShape();
+        ApplyReadingFont();
+        ShowParagraphsForLayout(chapter, verse, keepPosition: true, reflowed: TextShape() != shapeBefore);
     }
 
     // RefreshTranslationsAsync rebuilds InstalledTranslations with brand-new TranslationListItem
@@ -3860,9 +3885,14 @@ public partial class MainView : UserControl
 
     private void OnFootnoteButtonClick(object? sender, global::Avalonia.Interactivity.RoutedEventArgs e)
     {
-        if (sender is not Button button || button.DataContext is not BibleFootnote footnote) return;
+        if (sender is Button { DataContext: BibleFootnote footnote } button)
+            ShowFootnote(footnote, button);
+    }
+
+    private void ShowFootnote(BibleFootnote footnote, Control anchor)
+    {
         _footnoteTextBlock.Text = footnote.Text;
-        _footnoteFlyout.ShowAt(button);
+        _footnoteFlyout.ShowAt(anchor);
     }
 
     private void OnParagraphListSelectionChanged(object? sender, SelectionChangedEventArgs e)
@@ -4039,11 +4069,11 @@ public partial class MainView : UserControl
 
         // Use the ListBox's actual bounds in InkAreaGrid coordinates.
         // When a journal layout sets MaxWidth, the ListBox is centered and its
-        // Bounds.Left > 0, so the visual left margin is wider than the template's 24px.
+        // Bounds.Left > 0, so the visual left margin is wider than the list's own padding.
         var listLeft  = _paragraphList?.Bounds.Left  ?? 0;
         var listRight = _paragraphList?.Bounds.Right ?? _inkAreaGrid.Bounds.Width;
-        var textLeft  = listLeft  + BaseLeftMarginDip;
-        var textRight = listRight - (_rightMarginTouchZone?.Bounds.Width ?? WideRightMarginDip);
+        var textLeft  = listLeft  + (_paragraphList?.Padding.Left ?? 0);
+        var textRight = listRight - (_rightMarginTouchZone?.Bounds.Width ?? 0);
 
         MarginLog($"pos=({pos.X:F0},{pos.Y:F0}) listL={listLeft:F0} listR={listRight:F0} textL={textLeft:F0} textR={textRight:F0}");
 
@@ -4577,10 +4607,13 @@ public partial class MainView : UserControl
         _activeLayoutEngineVersion = layout?.LayoutEngineVersion is > 0
             ? layout.LayoutEngineVersion
             : JournalLayout.CurrentVersion;
+        _journalActive = layout != null;
         ApplyParagraphTemplateForLayout();
+        UpdateResponsiveRightMargin(); // depends on the version and on whether a journal is active
 
-        // Refresh the version-dependent display flags on all displayed paragraphs.
-        for (var i = 0; i < _windowedItems.Count; i++)
+        // Refresh the version-dependent display flags on all displayed paragraphs, unless another list replaces them.
+        var swapsList = vm != null && !ReferenceEquals(vm.ParagraphsFor(_activeLayoutEngineVersion), _paragraphs);
+        for (var i = 0; i < _windowedItems.Count && !swapsList; i++)
         {
             var para = _windowedItems[i];
             var prepared = PrepareForDisplay(para);
@@ -4597,7 +4630,7 @@ public partial class MainView : UserControl
             _paragraphList.HorizontalAlignment = HorizontalAlignment.Stretch;
             _paragraphList.Margin = new Thickness(0);
             _paragraphList.FontSize = 19;
-            _paragraphList.ClearValue(FontFamilyProperty);
+            ApplyReadingFont();
             if (_inkAreaGrid != null) { _inkAreaGrid.MinWidth = 0; _inkAreaGrid.Width = double.NaN; }
             _hScrollLocked = false;
             UpdateHScrollLockButton();
@@ -4626,6 +4659,12 @@ public partial class MainView : UserControl
                 if (PlatformHelper.IsDesktop)
                 {
                     _paragraphList.HorizontalAlignment = HorizontalAlignment.Center;
+                    // From v5 the column keeps its width in a narrower window, which then scrolls sideways: if it
+                    // shrank, the text would wrap differently under the ink. Older journals have always shrunk.
+                    if (_inkAreaGrid != null)
+                        _inkAreaGrid.MinWidth = _activeLayoutEngineVersion >= JournalLayout.TypographyVersion
+                            ? layout.TextColumnWidthDip
+                            : 0;
                 }
                 else
                 {
@@ -4653,11 +4692,16 @@ public partial class MainView : UserControl
             if (layout.FontSizeDip > 0)
                 _paragraphList.FontSize = layout.FontSizeDip;
 
-            if (!string.IsNullOrEmpty(layout.FontFamily))
+            if (_activeLayoutEngineVersion >= JournalLayout.TypographyVersion)
+                _paragraphList.FontFamily = ReadingFont.FromJournal(layout.FontFamily);
+            else if (!string.IsNullOrEmpty(layout.FontFamily))
                 _paragraphList.FontFamily = new Avalonia.Media.FontFamily(layout.FontFamily);
+            else
+                _paragraphList.ClearValue(FontFamilyProperty); // the app's font, not the reader's choice
         }
 
-        ShowParagraphsForLayout(chapter, verse, keepPosition, reflowed: TextShape() != shapeBefore);
+        // Another list always moves the text, and laying out the outgoing one in the new shape would be wasted.
+        ShowParagraphsForLayout(chapter, verse, keepPosition, reflowed: swapsList || TextShape() != shapeBefore);
 
         // Update ink canvas text-column offset and expand InkAreaGrid for H-scroll after layout settles.
         Dispatcher.UIThread.Post(() =>
@@ -4670,11 +4714,11 @@ public partial class MainView : UserControl
 
     // What decides where lines fall: the laid-out column width (not the settings, which can change without
     // effect), the font and the paragraph shapes. Templates set their own font sizes.
-    private (double? Width, object? Font, bool Legacy, bool CompactPoetry) TextShape()
+    private (double? Width, Thickness? Padding, double? Gutter, FontFamily? Font, string Template, bool CompactPoetry) TextShape()
     {
         _paragraphList?.UpdateLayout();
-        return (_paragraphList?.Bounds.Width, _paragraphList?.FontFamily,
-            _legacyParagraphTemplateActive, _activeLayoutEngineVersion >= 2);
+        return (_paragraphList?.Bounds.Width, _paragraphList?.Padding, Resources["ParagraphGutterWidthDip"] as double?,
+            _paragraphList?.FontFamily, _paragraphTemplate, _activeLayoutEngineVersion >= 2);
     }
 
     // After a layout change: show that layout's paragraph list (a book with an introduction has a different one from
@@ -4707,8 +4751,7 @@ public partial class MainView : UserControl
         }
     }
 
-    // Shrinks the right reading margin/touch zone on narrow (phone) viewports so it doesn't
-    // eat too much text width; keeps it at the wider desktop/tablet default above the breakpoint.
+    // Applies the margins either side of the text (see ReadingMargins), and the right touch zone that goes with them.
     private void UpdateResponsiveRightMargin()
     {
         if (_paragraphList == null || _contentHScrollContainer == null) return;
@@ -4716,13 +4759,15 @@ public partial class MainView : UserControl
         var viewportWidth = _contentHScrollContainer.Viewport.Width;
         if (viewportWidth <= 0) return;
 
-        var rightMargin = viewportWidth < NarrowViewportBreakpointDip ? NarrowRightMarginDip : WideRightMarginDip;
+        var (leftMargin, rightMargin) = ReadingMargins.For(_activeLayoutEngineVersion, _journalActive, viewportWidth);
 
-        // Layout v3 draws the right margin as a gutter column inside each paragraph (so footnote chips can live in
-        // it); the legacy layout still takes it from the list's padding. The text column is identical either way.
+        // From layout v3 the right margin is a gutter inside each paragraph (so footnote chips can live in it); the
+        // legacy layout still takes it from the list's padding. The text column is identical either way.
         var padding = _paragraphList.Padding;
-        _paragraphList.Padding = new Thickness(padding.Left, padding.Top, _legacyParagraphTemplateActive ? rightMargin : 0, padding.Bottom);
+        _paragraphList.Padding = new Thickness(leftMargin, padding.Top,
+            _paragraphTemplate == LegacyParagraphTemplate ? rightMargin : 0, padding.Bottom);
         Resources["ParagraphGutterWidth"] = new GridLength(rightMargin);
+        Resources["ParagraphGutterWidthDip"] = rightMargin;
 
         if (_rightMarginTouchZone != null)
             _rightMarginTouchZone.Width = rightMargin;
@@ -4752,7 +4797,7 @@ public partial class MainView : UserControl
     // then re-centers the viewport on the column so the default view is unchanged when nothing
     // overflows. Strokes are stored column-relative (X=0 at the column's left edge, see
     // InkOverlayCanvas.ToContent), so the naturally-visible content range without any extra width
-    // is [(columnWidth-viewportWidth)/2, (columnWidth+viewportWidth)/2] regardless of grid width;
+    // is [(columnWidth-baseWidth)/2, (columnWidth+baseWidth)/2] regardless of grid width;
     // anything beyond that on either side needs the grid widened by that much (doubled, since
     // growth is symmetric) to stay scrollable to.
     private void UpdateDesktopJournalInkAreaWidth()
@@ -4765,18 +4810,20 @@ public partial class MainView : UserControl
         if (viewportWidth <= 0) return;
 
         var columnWidth = _paragraphList.MaxWidth;
-        var requiredWidth = viewportWidth;
+        // A v5 column can be wider than the window (see SetJournalLayout); it is then shown from its left edge.
+        var baseWidth = Math.Max(viewportWidth, _inkAreaGrid.MinWidth);
+        var requiredWidth = baseWidth;
 
         var extent = _inkOverlay?.GetStrokeContentXExtent();
         if (extent is { } e)
         {
-            var visibleLeft  = (columnWidth - viewportWidth) / 2.0;
-            var visibleRight = (columnWidth + viewportWidth) / 2.0;
+            var visibleLeft  = (columnWidth - baseWidth) / 2.0;
+            var visibleRight = (columnWidth + baseWidth) / 2.0;
             var overflowLeft  = Math.Max(0, visibleLeft - e.MinX);
             var overflowRight = Math.Max(0, e.MaxX - visibleRight);
             var overflow = Math.Max(overflowLeft, overflowRight);
             if (overflow > 0)
-                requiredWidth = viewportWidth + 2 * (overflow + DesktopExtentPaddingDip);
+                requiredWidth = baseWidth + 2 * (overflow + DesktopExtentPaddingDip);
         }
 
         var previousWidth = _inkAreaGrid.Width;
@@ -4784,7 +4831,7 @@ public partial class MainView : UserControl
             return;
 
         _inkAreaGrid.Width = requiredWidth;
-        _contentHScrollContainer.Offset = new Vector((requiredWidth - viewportWidth) / 2.0, 0);
+        _contentHScrollContainer.Offset = new Vector((requiredWidth - baseWidth) / 2.0, 0);
     }
 
     private void UpdateInkTextColumnOffset()

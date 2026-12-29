@@ -15,7 +15,7 @@ using static MyBibleApp.UiTests.Support.ReaderTestActions;
 namespace MyBibleApp.UiTests;
 
 /// <summary>
-/// Layout engine v3: a chapter that opens with body text shows its number on its own line, and footnote chips
+/// Layout engines v1 to v4, which journals saved under them keep. From v3 a chapter that opens with body text shows its number on its own line, and footnote chips
 /// sit in the right gutter instead of taking width from the text. Journals saved under v1/v2 must keep the layout
 /// they were drawn on (their ink anchors depend on it), so they render with the frozen legacy template.
 /// </summary>
@@ -131,7 +131,7 @@ public class ParagraphLayoutTests
         public void Dispose() => File.WriteAllText(_path, _original);
     }
 
-    [Theory]
+    [Theory] // v4
     [InlineData("John", 15, 1)]
     [InlineData("Haggai", 2, 2)]
     public async Task Chapter_Title_Sits_On_The_Chapter_Numbers_Baseline(string book, int chapter, int minimumLines)
@@ -139,7 +139,7 @@ public class ParagraphLayoutTests
         await HeadlessSession.RunAsync(async () =>
         {
             using var _ = new HaggaiWithLongTitle();
-            var (window, main) = Open(journalVersion: null);
+            var (window, main) = Open(journalVersion: 4);
             GoTo(window, main, book, chapter);
 
             var (number, heading) = ChapterTitle(main, chapter);
@@ -157,16 +157,14 @@ public class ParagraphLayoutTests
         {
             var (window, main) = Open(journalVersion: null);
             GoTo(window, main, "John", 15);
-            foreach (var (version, onBaseline) in new (int?, bool)[] { (3, false), (null, true) })
+            foreach (var (version, onBaseline) in new[] { (3, false), (4, true) })
             {
-                main.SetJournalLayout(version is { } v
-                    ? new JournalLayout { LayoutEngineVersion = v, TextColumnWidthDip = JournalColumnDip }
-                    : null);
+                main.SetJournalLayout(new JournalLayout { LayoutEngineVersion = version, TextColumnWidthDip = JournalColumnDip });
                 UiTestHelpers.Settle();
 
                 var (number, heading) = ChapterTitle(main, 15);
                 var gap = LastBaseline(window, number) - LastBaseline(window, heading);
-                Assert.True(onBaseline ? Math.Abs(gap) <= 1 : gap > 8, $"journal {version?.ToString() ?? "none"}: baseline gap {gap:F1}");
+                Assert.True(onBaseline ? Math.Abs(gap) <= 1 : gap > 8, $"journal {version}: baseline gap {gap:F1}");
             }
             await Task.CompletedTask;
         });
@@ -231,7 +229,8 @@ public class ParagraphLayoutTests
     }
 
     [Theory] // the margin pan must not swallow a finger on a chip
-    [InlineData(null)] // gutter chips
+    [InlineData(null)] // gutter chips of the current layout
+    [InlineData(4)]    // gutter chips of the older one
     [InlineData(2)]    // legacy chips, inside the text column
     public async Task Touch_On_A_Footnote_Chip_Taps_It_Or_Pans_From_It(int? journalVersion)
     {
@@ -275,9 +274,9 @@ public class ParagraphLayoutTests
     }
 
     [Theory]
-    [InlineData(null)] // no journal active
-    [InlineData(3)]    // a journal created under engine v3
-    public async Task V3_Layout_Stacks_Chapter_Number_And_Moves_Footnote_Chips_To_Gutter(int? journalVersion)
+    [InlineData(3)]
+    [InlineData(4)]
+    public async Task V3_Layout_Stacks_Chapter_Number_And_Moves_Footnote_Chips_To_Gutter(int journalVersion)
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -300,8 +299,8 @@ public class ParagraphLayoutTests
             AssertChapterNumbers(window, main, expectLegacy: true);
             AssertFootnoteChips(window, main, expectLegacy: true);
 
-            // Leaving the journal returns to the current layout.
-            main.SetJournalLayout(null);
+            // A newer journal does not inherit it.
+            main.SetJournalLayout(new JournalLayout { LayoutEngineVersion = 4, TextColumnWidthDip = JournalColumnDip });
             UiTestHelpers.Settle();
             AssertChapterNumbers(window, main, expectLegacy: false);
 

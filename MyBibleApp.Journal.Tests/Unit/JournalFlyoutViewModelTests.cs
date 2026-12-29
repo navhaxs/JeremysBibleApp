@@ -40,6 +40,21 @@ public class JournalFlyoutViewModelTests
     }
 
     [Fact]
+    public async Task New_journal_records_the_font()
+    {
+        var vm = new JournalFlyoutViewModel(new FakeJournalStore()) { ReadingFontLabel = "Literata" };
+
+        await vm.CreateJournalAsync("Beta", "GEN", 1);
+
+        var layout = Assert.Single(vm.Journals).Journal.Layout;
+        Assert.Equal("Literata", layout.FontFamily);
+        Assert.Equal(19, layout.FontSizeDip);
+        Assert.Equal(30, layout.LineHeightDip);
+        Assert.Equal(5, layout.LayoutEngineVersion);
+        Assert.Equal((600, 80, 115), (layout.TextColumnWidthDip, layout.LeftMarginDip, layout.RightMarginDip));
+    }
+
+    [Fact]
     public async Task DeleteJournalAsync_RemovesFromList_AndFiresDeactivatedIfWasActive()
     {
         var store = new FakeJournalStore();

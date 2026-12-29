@@ -36,6 +36,9 @@ public sealed class JournalFlyoutViewModel : ViewModelBase
     public string CurrentBookCode { get; set; } = string.Empty;
     public int CurrentChapter { get; set; } = 1;
 
+    /// <summary>The font a new journal is drawn in: the reader's choice when the flyout was opened.</summary>
+    public string ReadingFontLabel { get; set; } = ReadingFont.Default.Label;
+
     public event EventHandler<string>? JournalActivated;
     public event EventHandler? JournalDeactivated;
 
@@ -63,16 +66,7 @@ public sealed class JournalFlyoutViewModel : ViewModelBase
             StartVerse = 1,
             EndChapter = chapter,
             EndVerse = 999,
-            Layout = new JournalLayout
-            {
-                TextColumnWidthDip = 600,
-                LeftMarginDip = 80,
-                RightMarginDip = 115,
-                FontFamily = "Inter",
-                FontSizeDip = 16,
-                LineHeightDip = 24,
-                LayoutEngineVersion = JournalLayout.CurrentVersion
-            }
+            Layout = JournalLayout.ForNewJournal(ReadingFontLabel)
         };
         var result = await _journalStore.CreateJournalAsync(request);
         if (!result.IsSuccess) return;

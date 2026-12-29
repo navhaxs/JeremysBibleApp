@@ -15,8 +15,8 @@ using static MyBibleApp.UiTests.Support.ReaderTestActions;
 namespace MyBibleApp.UiTests;
 
 /// <summary>
-/// Layout engine v4: a book introduction is shown as front matter (title, heading, text, small copyright line) ahead
-/// of chapter 1. Journals saved under v1-v3 keep the list they were drawn on.
+/// Layout engine v4, which journals saved under it keep: a book introduction is shown as front matter (title, heading,
+/// text, small copyright line) ahead of chapter 1. Journals saved under v1-v3 keep the list they were drawn on.
 /// </summary>
 public class BookIntroLayoutTests
 {
@@ -89,6 +89,7 @@ public class BookIntroLayoutTests
         {
             using var _ = new JonahWithIntroduction();
             var (window, main) = Open();
+            UseJournal(main, 4);
             GoTo(window, main, "Jonah", 1);
 
             var rows = Rows(window, main);
@@ -183,7 +184,7 @@ public class BookIntroLayoutTests
             var (window, main) = Open();
             GoTo(window, main, "Jonah", 3);
 
-            foreach (var version in new int?[] { 3, null })
+            foreach (var version in new int?[] { 3, null, 4 })
             {
                 UseJournal(main, version);
                 Assert.True(UiTestHelpers.WaitUntil(() => HeaderText(window) == "Jonah 3:1" && TopChapter(window, main) == 3, 5000),
@@ -204,6 +205,7 @@ public class BookIntroLayoutTests
         {
             using var _ = new JonahWithIntroduction();
             var (window, main) = Open();
+            UseJournal(main, 4);
             GoTo(window, main, "Jonah", 1);
             Assert.True(ShowsTitle(window, main));
 
@@ -211,9 +213,9 @@ public class BookIntroLayoutTests
             Assert.True(UiTestHelpers.WaitUntil(() => !ShowsTitle(window, main) && TopChapter(window, main) == 1, 5000),
                 "version 3 journal should show today's list");
 
-            UseJournal(main, null);
+            UseJournal(main, 4);
             Assert.True(UiTestHelpers.WaitUntil(() => ShowsTitle(window, main) && HeaderText(window) == "Jonah 1:1", 5000),
-                "leaving the journal should bring the front matter back");
+                "a version 4 journal should bring the front matter back");
             await Task.CompletedTask;
         });
     }
@@ -224,6 +226,7 @@ public class BookIntroLayoutTests
         await HeadlessSession.RunAsync(async () =>
         {
             var (window, main) = Open();
+            UseJournal(main, 4);
             GoTo(window, main, "John", 15);
             var before = Rows(window, main)
                 .First(r => r.Para.StartChapter == 15 && r.Para.IsBodyText && !r.Para.IsPoetry && !r.Para.HasChapterDropCap).Para;
@@ -272,15 +275,6 @@ public class BookIntroLayoutTests
         });
     }
 
-    /// <summary>The journal store the app itself uses (its holder is internal to the app).</summary>
-    private static IJournalStore AppJournalStore()
-    {
-        var holder = typeof(AppShellView).Assembly.GetType("MyBibleApp.Services.SharedSyncRuntime", throwOnError: true)!;
-        const BindingFlags any = BindingFlags.Public | BindingFlags.NonPublic;
-        var runtime = holder.GetProperty("Instance", any | BindingFlags.Static)!.GetValue(null)!;
-        return (IJournalStore)holder.GetProperty("JournalStore", any | BindingFlags.Instance)!.GetValue(runtime)!;
-    }
-
     [Fact]
     public async Task Tab_Without_A_Journal_Does_Not_Inherit_Another_Tabs_Layout()
     {
@@ -305,7 +299,7 @@ public class BookIntroLayoutTests
             var shell = window.Find<AppShellView>()!;
             typeof(AppShellView).GetMethod("OnJournalActivated", BindingFlags.Instance | BindingFlags.NonPublic)!
                 .Invoke(shell, [null, created.Value!.Id]);
-            Assert.True(UiTestHelpers.WaitUntil(() => !ShowsTitle(window, main)), "journal never applied");
+            Assert.True(UiTestHelpers.WaitUntil(() => Rows(window, main) is [var first, ..] && first.Para.Kind == TypographyKind.None), "journal never applied");
 
             // The tab bar is hidden at phone width, so press "+" through its handler.
             var firstTab = main.DataContext;
@@ -316,7 +310,7 @@ public class BookIntroLayoutTests
                 && main.DataContext is ScriptureViewModel { Paragraphs.Count: > 0 }), "second tab never loaded");
             GoTo(window, main, "Jonah", 1);
 
-            Assert.True(UiTestHelpers.WaitUntil(() => ShowsTitle(window, main), 5000),
+            Assert.True(UiTestHelpers.WaitUntil(() => Rows(window, main)[0].Para.Kind == TypographyKind.BookTitle, 5000),
                 "a tab with no journal should use the current layout");
         });
     }

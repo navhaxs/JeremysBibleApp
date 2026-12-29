@@ -6,7 +6,7 @@ using MyBibleApp.Models;
 namespace MyBibleApp.Views;
 
 /// <summary>
-/// The current layout's paragraph template: front matter lines (title, introduction heading, copyright) have their
+/// The paragraph template of layouts v3 and v4: front matter lines (title, introduction heading, copyright) have their
 /// own template, everything else uses <see cref="Body"/>.
 /// </summary>
 public sealed class ParagraphTemplateSelector : IRecyclingDataTemplate
