@@ -30,6 +30,7 @@ public static class InkAnchorMigrator
         // Chain: fromVersion=1 → CurrentVersion=2 would apply step 1→2 here, etc.
         // No steps are needed for v1/v2 → v3: MainView keeps rendering a journal with the layout version it was
         // saved under (frozen ParagraphTemplateLegacy + version-gated poetry), so its anchors are not stale.
+        // Likewise none for v1-v3 → v4: those journals keep the paragraph list without the front matter layout.
         // A coordinate migration is only needed if such a journal is ever re-laid-out under a newer engine.
         _ = fromVersion;
 

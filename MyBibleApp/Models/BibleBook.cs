@@ -19,5 +19,17 @@ public sealed class BibleBook
     public IReadOnlyList<BibleParagraph> Paragraphs { get; }
 
     public int VerseCount { get; }
+
+    private readonly IReadOnlyList<BibleParagraph>? _introLayoutParagraphs;
+
+    /// <summary>
+    /// The paragraphs for layout engine v4+, where a book introduction is shown as front matter. The same instance as
+    /// <see cref="Paragraphs"/> for a book without an introduction.
+    /// </summary>
+    public IReadOnlyList<BibleParagraph> IntroLayoutParagraphs
+    {
+        get => _introLayoutParagraphs ?? Paragraphs;
+        init => _introLayoutParagraphs = value;
+    }
 }
 

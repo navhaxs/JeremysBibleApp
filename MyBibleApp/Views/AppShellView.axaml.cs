@@ -258,6 +258,10 @@ public partial class AppShellView : UserControl
 
         // Restore ink state and navigate to the saved verse position.
         _primaryView.RestoreInkState(_tabInkStates.TryGetValue(vm, out var inkState) ? inkState : null);
+        // A tab without a journal must not inherit the previous tab's journal layout: ink saved there would be
+        // anchored to the wrong paragraphs. (A journal tab applies its own layout below.)
+        if (!_isRestoringTabs && _tabActiveJournalIds.GetValueOrDefault(vm) == null)
+            _primaryView.SetJournalLayout(null, keepPosition: false);
         _appVM.AppendSyncDebugLog($"[Tab] Entering tab {index} \"{vm.Header}\" — navigating to {targetPos.Chapter}:{targetPos.Verse}");
         _ = _primaryView.NavigateToVerseAndUnsuppressAsync(targetPos.Chapter, targetPos.Verse);
 
@@ -275,6 +279,10 @@ public partial class AppShellView : UserControl
                     _primaryView.SetActiveJournalName(journal.Name);
                     _primaryView.SetUnsavedBadgeVisible(false);
                     _primaryView.SetJournalLayout(journal.Layout);
+                }
+                else
+                {
+                    _primaryView.SetJournalLayout(null); // the journal no longer exists
                 }
             }
             else

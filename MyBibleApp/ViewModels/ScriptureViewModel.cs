@@ -38,6 +38,7 @@ public class ScriptureViewModel : ViewModelBase, IDisposable
     private string _bookCode = string.Empty;
     private string _status = string.Empty;
     private IReadOnlyList<BibleParagraph> _paragraphs = [];
+    private IReadOnlyList<BibleParagraph> _introLayoutParagraphs = [];
 
     private IReadOnlyList<ScriptureLookupBook> _lookupBooks = [];
     private IReadOnlyList<int> _lookupChapters = [];
@@ -89,7 +90,7 @@ public class ScriptureViewModel : ViewModelBase, IDisposable
                 {
                     Header = "Bible content unavailable";
                     Status = $"Failed to load USX asset: {ex.Message}";
-                    Paragraphs = [];
+                    SetParagraphs([], []);
                 });
             }
         }, ct);
@@ -117,6 +118,17 @@ public class ScriptureViewModel : ViewModelBase, IDisposable
     {
         get => _paragraphs;
         private set => this.RaiseAndSetIfChanged(ref _paragraphs, value);
+    }
+
+    /// <summary>The paragraphs to display under the given layout engine version.</summary>
+    public IReadOnlyList<BibleParagraph> ParagraphsFor(int layoutEngineVersion) =>
+        layoutEngineVersion >= JournalLayout.FrontMatterVersion ? _introLayoutParagraphs : _paragraphs;
+
+    private void SetParagraphs(IReadOnlyList<BibleParagraph> paragraphs, IReadOnlyList<BibleParagraph> introLayoutParagraphs)
+    {
+        // Intro list first: the change notification for Paragraphs must see both.
+        _introLayoutParagraphs = introLayoutParagraphs;
+        Paragraphs = paragraphs;
     }
 
     // ── Chapter/Verse Navigation ─────────────────────────────────────────────
@@ -341,7 +353,7 @@ public class ScriptureViewModel : ViewModelBase, IDisposable
         _bookCode = book.Code;
         _bookTitle = _bookNameProvider.GetEnglishName(book.Code);
 
-        Paragraphs = book.Paragraphs;
+        SetParagraphs(book.Paragraphs, book.IntroLayoutParagraphs);
         Status = $"Loaded {book.VerseCount} verses across {book.Paragraphs.Count} paragraphs. {sourceStatus}";
 
         var initialBook = _lookupBooks.FirstOrDefault(b =>

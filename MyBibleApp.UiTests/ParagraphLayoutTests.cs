@@ -10,6 +10,7 @@ using MyBibleApp.UiTests.Support;
 using MyBibleApp.ViewModels;
 using MyBibleApp.Views;
 using Xunit;
+using static MyBibleApp.UiTests.Support.ReaderTestActions;
 
 namespace MyBibleApp.UiTests;
 
@@ -23,41 +24,11 @@ public class ParagraphLayoutTests
     // Narrow journal column so the journal-mode cases wrap like a phone.
     private const double JournalColumnDip = 360;
 
-    private static string? HeaderText(Window window) =>
-        (window.FindByName<Button>("HeaderLookupButton")?.Content as TextBlock)?.Text;
-
-    private static IEnumerable<(ListBoxItem Item, BibleParagraph Para)> Realized(MainView main) =>
-        main.FindByName<ListBox>("ParagraphList")!.GetVisualDescendants().OfType<ListBoxItem>()
-            .Where(i => i.DataContext is BibleParagraph)
-            .Select(i => (i, (BibleParagraph)i.DataContext!));
-
     private static LongPressSelectableTextBlock VisibleText(ListBoxItem item) =>
         item.Find<LongPressSelectableTextBlock>(t => t.IsEffectivelyVisible)!;
 
     private static TextBlock? ChapterNumber(ListBoxItem item) =>
         item.Find<TextBlock>(t => t.FontSize == 44 && t.IsEffectivelyVisible);
-
-    /// <summary>Navigates like a user: pick book/chapter, open the phone picker, press Go.</summary>
-    private static void GoTo(Window window, MainView main, string book, int chapter)
-    {
-        var vm = (ScriptureViewModel)main.DataContext!;
-        vm.SelectedLookupBook = vm.LookupBooks.Single(b => b.Name == book);
-        Assert.True(UiTestHelpers.WaitUntil(() => vm.LookupChapters.Count >= chapter), "chapter list never loaded");
-        vm.SelectedLookupChapter = chapter;
-        Assert.True(UiTestHelpers.WaitUntil(() => vm.LookupVerses.Count > 0 && vm.SelectedLookupVerse == 1), "verse list never loaded");
-
-        // Left part of the header button: at phone width its centre runs under the neighbouring toolbar icons.
-        var header = window.FindByName<Button>("HeaderLookupButton")!;
-        var c = header.CentreIn(window);
-        window.ClickAt(new Point(c.X - header.Bounds.Width / 2 + 40, c.Y));
-        window.Click(window.FindByName<Button>("CompactLookupGoButton")!);
-
-        Assert.True(UiTestHelpers.WaitUntil(() => HeaderText(window) == $"{book} {chapter}:1"), $"never navigated to {book} {chapter}");
-        Assert.True(UiTestHelpers.WaitUntil(() =>
-                Realized(main).Count(x => x.Para.StartChapter == chapter && x.Item.Bounds.Height > 0) >= 3),
-            $"{book} {chapter} paragraphs never laid out");
-        UiTestHelpers.Settle();
-    }
 
     private static (MainWindow Window, MainView Main) Open(int? journalVersion)
     {
@@ -120,6 +91,85 @@ public class ParagraphLayoutTests
             Assert.True(Math.Abs(firstText.X - otherText.X) < 0.5, $"chapter-opening text must not be indented (x {firstText.X:F1} vs {otherText.X:F1})");
             Assert.True(number.Bottom <= firstText.Top + 0.5, $"chapter number (bottom {number.Bottom:F1}) should be on its own line above the text (top {firstText.Top:F1})");
         }
+    }
+
+    // ── chapter title ────────────────────────────────────────────────────────
+
+    /// <summary>Window Y of the baseline of a text block's last line.</summary>
+    private static double LastBaseline(Window window, TextBlock text)
+    {
+        var lines = text.TextLayout.TextLines;
+        return text.RectIn(window).Top + lines.Take(lines.Count - 1).Sum(l => l.Height) + lines[^1].Baseline;
+    }
+
+    /// <summary>The chapter number and heading of the chapter on screen.</summary>
+    private static (TextBlock Number, LongPressSelectableTextBlock Title) ChapterTitle(MainView main, int chapter)
+    {
+        var opener = Realized(main).First(x => x.Para.StartChapter == chapter && x.Para.HasChapterDropCap);
+        Assert.True(opener.Para.HasInlineChapterNumber, $"chapter {chapter} should open with a heading");
+        return (ChapterNumber(opener.Item)!, VisibleText(opener.Item));
+    }
+
+    /// <summary>
+    /// Haggai with an invented chapter 2 title long enough to wrap on a phone, until disposed. Parsed books are
+    /// cached for the whole run, so use a book no other test opens.
+    /// </summary>
+    private sealed class HaggaiWithLongTitle : IDisposable
+    {
+        private readonly string _path = Path.Combine(AppPaths.UsxCacheDirectory, "hag.usx");
+        private readonly string _original;
+
+        public HaggaiWithLongTitle()
+        {
+            _original = File.ReadAllText(_path);
+            var patched = new System.Text.RegularExpressions.Regex("(<chapter number=\"2\"[^>]*/>\\s*<para style=\"s1\">)[^<]*")
+                .Replace(_original, "$1An invented chapter title that is long enough to wrap onto a second line", 1);
+            Assert.NotEqual(_original, patched);
+            File.WriteAllText(_path, patched);
+        }
+
+        public void Dispose() => File.WriteAllText(_path, _original);
+    }
+
+    [Theory]
+    [InlineData("John", 15, 1)]
+    [InlineData("Haggai", 2, 2)]
+    public async Task Chapter_Title_Sits_On_The_Chapter_Numbers_Baseline(string book, int chapter, int minimumLines)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var _ = new HaggaiWithLongTitle();
+            var (window, main) = Open(journalVersion: null);
+            GoTo(window, main, book, chapter);
+
+            var (number, heading) = ChapterTitle(main, chapter);
+            Assert.True(heading.TextLayout.TextLines.Count >= minimumLines, "heading should wrap");
+            window.Screenshot($"chapter-title-{minimumLines}-line");
+            Assert.Equal(LastBaseline(window, number), LastBaseline(window, heading), 1.0);
+            await Task.CompletedTask;
+        });
+    }
+
+    [Fact] // ink drawn on a v3 journal's chapter title must stay on it
+    public async Task Journal_Saved_Under_V3_Keeps_The_Title_Top_Aligned()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            var (window, main) = Open(journalVersion: null);
+            GoTo(window, main, "John", 15);
+            foreach (var (version, onBaseline) in new (int?, bool)[] { (3, false), (null, true) })
+            {
+                main.SetJournalLayout(version is { } v
+                    ? new JournalLayout { LayoutEngineVersion = v, TextColumnWidthDip = JournalColumnDip }
+                    : null);
+                UiTestHelpers.Settle();
+
+                var (number, heading) = ChapterTitle(main, 15);
+                var gap = LastBaseline(window, number) - LastBaseline(window, heading);
+                Assert.True(onBaseline ? Math.Abs(gap) <= 1 : gap > 8, $"journal {version?.ToString() ?? "none"}: baseline gap {gap:F1}");
+            }
+            await Task.CompletedTask;
+        });
     }
 
     // ── footnote chips ───────────────────────────────────────────────────────
@@ -226,7 +276,7 @@ public class ParagraphLayoutTests
 
     [Theory]
     [InlineData(null)] // no journal active
-    [InlineData(3)]    // a journal created under the current engine
+    [InlineData(3)]    // a journal created under engine v3
     public async Task V3_Layout_Stacks_Chapter_Number_And_Moves_Footnote_Chips_To_Gutter(int? journalVersion)
     {
         await HeadlessSession.RunAsync(async () =>

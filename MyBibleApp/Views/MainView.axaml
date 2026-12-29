@@ -11,6 +11,7 @@
     xmlns:material="using:Material.Icons.Avalonia"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:model="using:MyBibleApp.Models"
+    xmlns:views="using:MyBibleApp.Views"
     xmlns:vm="using:MyBibleApp.ViewModels"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <UserControl.Styles>
@@ -22,6 +23,19 @@
         <Style Selector="Button.cross-ref-link:pressed /template/ ContentPresenter">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Opacity" Value="0.45" />
+        </Style>
+
+        <!--  Chapter number beside its heading: top aligned up to layout v3, on a shared baseline from v4.  -->
+        <Style Selector=":is(TextBlock).chapter-number">
+            <Setter Property="VerticalAlignment" Value="Top" />
+        </Style>
+        <Style Selector=":is(TextBlock).chapter-number.on-baseline">
+            <Setter Property="VerticalAlignment" Value="Bottom" />
+        </Style>
+        <Style Selector=":is(TextBlock).chapter-title.on-baseline">
+            <Setter Property="VerticalAlignment" Value="Bottom" />
+            <!--  Both boxes end at the row's bottom; the number's deeper descent needs this much more.  -->
+            <Setter Property="Margin" Value="0,0,0,3" />
         </Style>
 
         <Style Selector="Button.footnote-chip">
@@ -344,10 +358,11 @@
                         FontSize="44"
                         FontWeight="Bold"
                         Grid.Column="0"
+                        Classes="chapter-number"
+                        Classes.on-baseline="{Binding ChapterTitleOnBaseline}"
                         IsVisible="{Binding HasInlineChapterNumber}"
                         Margin="0,-6,10,0"
-                        Text="{Binding ChapterDropCapText}"
-                        VerticalAlignment="Top" />
+                        Text="{Binding ChapterDropCapText}" />
                     <controls:LongPressSelectableTextBlock
                         FontSize="19"
                         Grid.Column="1"
@@ -358,6 +373,8 @@
                         TextWrapping="Wrap" />
 
                     <controls:LongPressSelectableTextBlock
+                        Classes="chapter-title"
+                        Classes.on-baseline="{Binding ChapterTitleOnBaseline}"
                         FontSize="19"
                         FontWeight="Bold"
                         Grid.Column="1"
@@ -400,6 +417,43 @@
                 </ItemsControl>
             </Grid>
         </DataTemplate>
+
+        <!--  Layout v4 front matter ahead of chapter 1. Same two columns as V3, so the text column matches.  -->
+        <DataTemplate x:DataType="model:BibleParagraph" x:Key="ParagraphTemplateFrontMatter">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="{DynamicResource ParagraphGutterWidth}" />
+                </Grid.ColumnDefinitions>
+                <TextBlock
+                    FontSize="30"
+                    FontWeight="Bold"
+                    IsVisible="{Binding IsBookTitle}"
+                    Margin="0,32,0,4"
+                    Text="{Binding Text}"
+                    TextWrapping="Wrap" />
+                <TextBlock
+                    FontSize="19"
+                    FontWeight="Bold"
+                    IsVisible="{Binding IsIntroHeading}"
+                    LineHeight="30"
+                    Margin="0,12,0,8"
+                    Text="{Binding Text}"
+                    TextWrapping="Wrap" />
+                <TextBlock
+                    FontSize="13"
+                    Foreground="{DynamicResource M3OnSurfaceVariantBrush}"
+                    IsVisible="{Binding IsCopyright}"
+                    Margin="0,8,0,0"
+                    Text="{Binding Text}"
+                    TextWrapping="Wrap" />
+            </Grid>
+        </DataTemplate>
+
+        <views:ParagraphTemplateSelector
+            Body="{StaticResource ParagraphTemplateV3}"
+            FrontMatter="{StaticResource ParagraphTemplateFrontMatter}"
+            x:Key="ParagraphTemplateCurrent" />
     </UserControl.Resources>
 
     <!--<Design.DataContext>
@@ -864,7 +918,7 @@
                 <ListBox
                     Background="Transparent"
                     Grid.Row="0"
-                    ItemTemplate="{StaticResource ParagraphTemplateV3}"
+                    ItemTemplate="{StaticResource ParagraphTemplateCurrent}"
                     Name="ParagraphList"
                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                     ScrollViewer.VerticalScrollBarVisibility="Hidden"

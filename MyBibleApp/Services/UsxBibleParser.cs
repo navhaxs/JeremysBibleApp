@@ -36,6 +36,7 @@ public sealed class UsxBibleParser
         var currentVerse = 1;
         var chapterDropCapPending = true;
         var verseCount = 0;
+        var frontMatter = new FrontMatter();
 
         foreach (var element in root.Elements())
         {
@@ -48,6 +49,7 @@ public sealed class UsxBibleParser
                     chapterDropCapPending = true;
                 }
 
+                frontMatter.Close(paragraphs.Count);
                 continue;
             }
 
@@ -57,8 +59,18 @@ public sealed class UsxBibleParser
             }
 
             var style = element.Attribute("style")?.Value;
+            if (!frontMatter.IsClosed)
+            {
+                frontMatter.NoteTitle(style, CollapseWhitespace(element.Value));
+            }
+
             if (IsNonReadingStyle(style))
             {
+                if (!frontMatter.IsClosed && style!.StartsWith("imt", StringComparison.OrdinalIgnoreCase))
+                {
+                    frontMatter.AddHeading(CollapseWhitespace(element.Value));
+                }
+
                 continue;
             }
 
@@ -68,18 +80,27 @@ public sealed class UsxBibleParser
                 continue;
             }
 
-            paragraphs.Add(new BibleParagraph(paragraph.Text, chapterDropCapPending ? currentChapter : null, currentChapter, paragraph.StartVerse ?? currentVerse, paragraph.Footnotes)
+            var added = new BibleParagraph(paragraph.Text, chapterDropCapPending ? currentChapter : null, currentChapter, paragraph.StartVerse ?? currentVerse, paragraph.Footnotes)
             {
                 IsHeading = IsHeadingStyle(style),
                 IsParallelReference = IsParallelReferenceStyle(style),
                 IsPoetry = IsPoetryStyle(style),
                 PoetryIndentLevel = GetPoetryIndentLevel(style),
                 InkStrokes = new List<BibleInkStroke>()
-            });
+            };
+            paragraphs.Add(added);
+            if (!frontMatter.IsClosed)
+            {
+                frontMatter.Add(style, added);
+            }
+
             chapterDropCapPending = false;
         }
 
-        return new BibleBook(code, title, paragraphs, verseCount);
+        return new BibleBook(code, title, paragraphs, verseCount)
+        {
+            IntroLayoutParagraphs = frontMatter.Arrange(paragraphs)
+        };
     }
 
     private static string CollapseWhitespace(string? input)
@@ -272,6 +293,103 @@ public sealed class UsxBibleParser
         }
 
         return builder.ToString();
+    }
+
+    /// <summary>
+    /// Collects what stands ahead of the first chapter and arranges it for layout engine v4+: title, introduction
+    /// and then the copyright line, none of them carrying a chapter number.
+    /// </summary>
+    private sealed class FrontMatter
+    {
+        private readonly List<BibleParagraph> _lines = [];
+        private readonly List<BibleParagraph> _copyright = [];
+        private string? _mainTitle;
+        private string? _runningHeader;
+        private bool _hasIntroduction;
+        private int _paragraphCount;
+
+        public bool IsClosed { get; private set; }
+
+        /// <summary>The first chapter starts here: <paramref name="paragraphCount"/> paragraphs came before it.</summary>
+        public void Close(int paragraphCount)
+        {
+            if (IsClosed)
+            {
+                return;
+            }
+
+            IsClosed = true;
+            _paragraphCount = paragraphCount;
+        }
+
+        public void NoteTitle(string? style, string text)
+        {
+            if (style is "mt" or "mt1")
+            {
+                _mainTitle ??= text;
+            }
+            else if (style == "h")
+            {
+                _runningHeader ??= text;
+            }
+        }
+
+        public void AddHeading(string text)
+        {
+            if (!string.IsNullOrWhiteSpace(text))
+            {
+                _lines.Add(Line(text, FrontMatterKind.Heading));
+            }
+        }
+
+        public void Add(string? style, BibleParagraph paragraph)
+        {
+            var line = paragraph with { ChapterDropCap = null };
+            if (style == "rem")
+            {
+                _copyright.Add(line with { FrontMatter = FrontMatterKind.Copyright });
+                return;
+            }
+
+            // Introduction styles all start with "i" (im, ip, ili1, is1, ...).
+            if (style?.StartsWith('i') == true)
+            {
+                _hasIntroduction = true;
+                if (style.StartsWith("is", StringComparison.Ordinal))
+                {
+                    line = line with { FrontMatter = FrontMatterKind.Heading };
+                }
+                else if (style.StartsWith("ili", StringComparison.Ordinal) && line.Text.StartsWith(':'))
+                {
+                    line = line with { Text = "• " + line.Text[1..].TrimStart() };
+                }
+            }
+
+            _lines.Add(line);
+        }
+
+        public IReadOnlyList<BibleParagraph> Arrange(IReadOnlyList<BibleParagraph> paragraphs)
+        {
+            if (!IsClosed || !_hasIntroduction)
+            {
+                return paragraphs;
+            }
+
+            var arranged = new List<BibleParagraph>();
+            var title = _mainTitle ?? _runningHeader;
+            if (!string.IsNullOrWhiteSpace(title))
+            {
+                arranged.Add(Line(title, FrontMatterKind.Title));
+            }
+
+            arranged.AddRange(_lines);
+            arranged.AddRange(_copyright);
+            arranged.AddRange(paragraphs.Skip(_paragraphCount));
+            return arranged;
+        }
+
+        private static BibleParagraph Line(string text, FrontMatterKind kind) =>
+            new(text, null, 1, 1, []) { FrontMatter = kind };
     }
 
     private sealed record ParsedParagraph(string Text, IReadOnlyList<BibleFootnote> Footnotes, int? StartVerse);

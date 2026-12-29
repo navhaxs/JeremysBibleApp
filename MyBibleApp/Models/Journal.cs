@@ -41,8 +41,13 @@ public sealed class JournalLayout
     // text, and footnote chips moved to the right gutter. Older journals are NOT migrated: MainView keeps
     // rendering them with the layout they were drawn on (poetry gating by version, frozen
     // ParagraphTemplateLegacy), so their AnchorContentTop values stay valid.
+    // 4 = a book introduction is shown as front matter (title, heading, text, small copyright line) ahead of
+    // chapter 1. Older journals keep the previous paragraph list (BibleBook.Paragraphs). Also 4: a chapter's
+    // opening heading sits on the chapter number's baseline instead of at its top.
     public int LayoutEngineVersion { get; init; } = 1;
-    public const int CurrentVersion = 3;
+    public const int CurrentVersion = 4;
+    public const int FrontMatterVersion = 4;
+    public const int TitleBaselineVersion = 4;
 
     [JsonIgnore]
     public double TotalWidthDip => LeftMarginDip + TextColumnWidthDip + RightMarginDip;

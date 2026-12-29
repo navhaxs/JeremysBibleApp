@@ -374,7 +374,7 @@ public partial class MainView : UserControl
 
             if (DataContext is MyBibleApp.ViewModels.ScriptureViewModel vm)
             {
-                _paragraphs = vm.Paragraphs;
+                _paragraphs = vm.ParagraphsFor(_activeLayoutEngineVersion);
                 _subscribedVm = vm;
                 vm.PropertyChanged += OnVmPropertyChanged;
 
@@ -558,7 +558,7 @@ public partial class MainView : UserControl
 
         if (DataContext is MyBibleApp.ViewModels.ScriptureViewModel vm)
         {
-            _paragraphs = vm.Paragraphs;
+            _paragraphs = vm.ParagraphsFor(_activeLayoutEngineVersion);
             RebuildChapterGroups();
             ReinitializeWindow();
         }
@@ -1106,7 +1106,7 @@ public partial class MainView : UserControl
     {
         if (e.PropertyName == nameof(ScriptureViewModel.Paragraphs) && sender is ScriptureViewModel vm)
         {
-            _paragraphs = vm.Paragraphs;
+            _paragraphs = vm.ParagraphsFor(_activeLayoutEngineVersion);
             RebuildChapterGroups();
             ReinitializeWindow();
         }
@@ -2102,7 +2102,7 @@ public partial class MainView : UserControl
                     vm.Status = $"Could not load {requestedName} online: {result.Error}";
             }
 
-            _paragraphs = vm.Paragraphs;
+            _paragraphs = vm.ParagraphsFor(_activeLayoutEngineVersion);
             vm.Header = $"{vm.BookTitle} {vm.SelectedLookupChapter}:{vm.SelectedLookupVerse}";
 
             if (requestedCode.Equals(vm.BookCode, StringComparison.OrdinalIgnoreCase))
@@ -2466,7 +2466,7 @@ public partial class MainView : UserControl
         }
     }
 
-    // XAML defaults the list to ParagraphTemplateV3, which is what a fresh (no-journal) view uses.
+    // XAML defaults the list to ParagraphTemplateCurrent, which is what a fresh (no-journal) view uses.
     private bool _legacyParagraphTemplateActive;
 
     // Layout engine v3 changed how paragraphs are laid out (chapter number on its own line, footnote chips in the
@@ -2479,7 +2479,7 @@ public partial class MainView : UserControl
         var legacy = _activeLayoutEngineVersion < 3;
         if (legacy == _legacyParagraphTemplateActive) return;
 
-        var key = legacy ? "ParagraphTemplateLegacy" : "ParagraphTemplateV3";
+        var key = legacy ? "ParagraphTemplateLegacy" : "ParagraphTemplateCurrent";
         if (!this.TryFindResource(key, out var resource) || resource is not Avalonia.Controls.Templates.IDataTemplate template)
             return;
 
@@ -2493,9 +2493,13 @@ public partial class MainView : UserControl
     // in FindParagraphIndex can still identify the paragraph in _paragraphs.
     private BibleParagraph PrepareForDisplay(BibleParagraph para)
     {
-        if (para.IsPoetry && _activeLayoutEngineVersion >= 2)
-            return para with { EffectivePoetryLevel = para.PoetryIndentLevel };
-        return para.EffectivePoetryLevel == 0 ? para : para with { EffectivePoetryLevel = 0 };
+        var poetryLevel = para.IsPoetry && _activeLayoutEngineVersion >= 2 ? para.PoetryIndentLevel : 0;
+        var titleOnBaseline = _activeLayoutEngineVersion >= JournalLayout.TitleBaselineVersion
+            && para.IsHeading && para.HasChapterDropCap;
+
+        if (para.EffectivePoetryLevel == poetryLevel && para.ChapterTitleOnBaseline == titleOnBaseline)
+            return para;
+        return para with { EffectivePoetryLevel = poetryLevel, ChapterTitleOnBaseline = titleOnBaseline };
     }
 
     /// <summary>
@@ -4558,20 +4562,26 @@ public partial class MainView : UserControl
         UpdateDesktopJournalInkAreaWidth();
     }
 
-    public void SetJournalLayout(JournalLayout? layout)
+    /// <param name="keepPosition">False when the caller navigates straight afterwards.</param>
+    public void SetJournalLayout(JournalLayout? layout, bool keepPosition = true)
     {
+        // Read the position first: applying the layout below can move what is on screen.
+        var vm = DataContext as ScriptureViewModel;
+        var (chapter, verse) = (vm?.SelectedLookupChapter ?? 1, vm?.SelectedLookupVerse ?? 1);
+        var shapeBefore = TextShape();
+
         _activeLayoutEngineVersion = layout?.LayoutEngineVersion is > 0
             ? layout.LayoutEngineVersion
             : JournalLayout.CurrentVersion;
         ApplyParagraphTemplateForLayout();
 
-        // Refresh EffectivePoetryLevel on all displayed paragraphs when the layout version changes.
+        // Refresh the version-dependent display flags on all displayed paragraphs.
         for (var i = 0; i < _windowedItems.Count; i++)
         {
             var para = _windowedItems[i];
-            var newLevel = para.IsPoetry && _activeLayoutEngineVersion >= 2 ? para.PoetryIndentLevel : 0;
-            if (para.EffectivePoetryLevel != newLevel)
-                _windowedItems[i] = para with { EffectivePoetryLevel = newLevel };
+            var prepared = PrepareForDisplay(para);
+            if (!ReferenceEquals(prepared, para))
+                _windowedItems[i] = prepared;
         }
 
         if (_paragraphList == null) return;
@@ -4643,6 +4653,8 @@ public partial class MainView : UserControl
                 _paragraphList.FontFamily = new Avalonia.Media.FontFamily(layout.FontFamily);
         }
 
+        ShowParagraphsForLayout(chapter, verse, keepPosition, reflowed: TextShape() != shapeBefore);
+
         // Update ink canvas text-column offset and expand InkAreaGrid for H-scroll after layout settles.
         Dispatcher.UIThread.Post(() =>
         {
@@ -4650,6 +4662,45 @@ public partial class MainView : UserControl
             UpdateDesktopJournalInkAreaWidth();
             UpdateInkTextColumnOffset();
         }, DispatcherPriority.Loaded);
+    }
+
+    // What decides where lines fall: the laid-out column width (not the settings, which can change without
+    // effect), the font and the paragraph shapes. Templates set their own font sizes.
+    private (double? Width, object? Font, bool Legacy, bool CompactPoetry) TextShape()
+    {
+        _paragraphList?.UpdateLayout();
+        return (_paragraphList?.Bounds.Width, _paragraphList?.FontFamily,
+            _legacyParagraphTemplateActive, _activeLayoutEngineVersion >= 2);
+    }
+
+    // After a layout change: show that layout's paragraph list (a book with an introduction has a different one from
+    // v4 on) and, if the text moved, return to where the reader was. Rebuilding the window raises the chapter
+    // exit/enter events, which reload ink.
+    private async void ShowParagraphsForLayout(int chapter, int verse, bool keepPosition, bool reflowed)
+    {
+        if (_paragraphList == null || DataContext is not ScriptureViewModel vm) return;
+
+        var paragraphs = vm.ParagraphsFor(_activeLayoutEngineVersion);
+        var swap = !ReferenceEquals(paragraphs, _paragraphs);
+        if (!swap && !(keepPosition && reflowed)) return;
+
+        if (keepPosition) _suppressReaderProgressSync = true;
+        try
+        {
+            if (swap)
+            {
+                _paragraphs = paragraphs;
+                RebuildChapterGroups();
+                ReinitializeWindow();
+            }
+
+            if (keepPosition)
+                await ScrollToReferenceAsync(chapter, verse);
+        }
+        finally
+        {
+            if (keepPosition) _suppressReaderProgressSync = false;
+        }
     }
 
     // Shrinks the right reading margin/touch zone on narrow (phone) viewports so it doesn't
