@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reading typography prototype (throwaway)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,300..700;1,8..60,300..700&family=Literata:ital,opsz,wght@0,7..72,300..700;1,7..72,300..700&family=Crimson+Pro:ital,wght@0,300..700;1,300..700&family=Lora:ital,wght@0,400..700;1,400..700&family=Merriweather:ital,wght@0,300;0,400;0,700;1,300;1,400;1,700&family=EB+Garamond:ital,wght@0,400..700;1,400..700&family=Gentium+Book+Plus:ital,wght@0,400;0,700;1,400;1,700&family=Inter:ital,wght@0,400..700;1,400..700&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Inter, "Segoe UI", sans-serif; background: #6f6f6f; display: flex; height: 100vh; }
+  aside { width: 250px; flex: none; overflow-y: auto; background: #222; color: #ddd; font-size: 12px; padding: 12px; }
+  aside h3 { margin: 14px 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: #999; }
+  aside label { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 5px 0; }
+  aside select { width: 130px; }
+  aside input[type=range] { width: 100px; }
+  aside button { margin: 0 4px 4px 0; padding: 4px 8px; cursor: pointer; }
+  aside textarea { width: 100%; height: 110px; font-size: 11px; background: #111; color: #9c9; border: 1px solid #444; }
+  main { flex: 1; overflow: hidden; display: flex; justify-content: center; padding: 12px; }
+
+  #page { height: 100%; max-width: 100%; overflow-y: auto; scrollbar-width: none; border-radius: 14px;
+          box-shadow: 0 10px 40px #0006; background: var(--bg); color: var(--fg); }
+  #text { padding: 24px var(--pad-r) 80px var(--pad-l); font-family: var(--font); font-size: var(--size);
+          line-height: var(--lh); font-optical-sizing: auto; }
+
+  .row { position: relative; }
+  .book { text-align: var(--book-align); font-size: var(--book-size); line-height: 1.2; font-weight: 700;
+          margin: 56px 0 28px; color: var(--book-color); }
+  .book.rule::after { content: ""; display: block; width: 36px; height: 3px; border-radius: 2px; background: var(--rule);
+          margin: 16px auto 0; }
+  .book.rule.left::after { margin-left: 0; }
+  .ms   { text-align: var(--head-align); font-size: .8em; letter-spacing: .14em; color: var(--muted); margin: 8px 0; }
+  .s    { text-align: var(--head-align); margin: 1.1em 0 .25em; font-size: var(--head-size); line-height: 1.4; }
+  .s.boldital { font-weight: 700; font-style: italic; }
+  .s.bold     { font-weight: 700; }
+  .s.ital     { font-style: italic; }
+  .s.smallcaps{ font-variant: small-caps; font-weight: 600; letter-spacing: .03em; }
+  .r    { text-align: var(--head-align); font-size: .75em; font-style: italic; color: var(--muted); margin: 0 0 .5em; }
+  .d    { text-align: var(--head-align); }
+  .d.italic { font-style: italic; }
+  .d.bold   { font-weight: 700; }
+
+  .p  { }
+  .p.indent { text-indent: 1.4em; }
+  .p.first  { text-indent: 0; }
+  .gap-p { margin-bottom: var(--para-gap); }
+  .lf, .li1 { padding-left: var(--q-indent); }
+  .li2 { padding-left: calc(var(--q-indent) * 2); }
+  /* Poetry: level indent, and wrapped lines hang a further step so they never look like a new line. */
+  .q1, .q2, .qr { text-indent: calc(var(--q-indent) * -2); }
+  .q1 { padding-left: calc(var(--q-indent) * 3); }
+  .q2 { padding-left: calc(var(--q-indent) * 4); }
+  .qr { text-align: right; font-style: italic; color: var(--muted); }
+  .blank { height: var(--stanza-gap); }
+  .ih   { text-align: var(--head-align); font-size: var(--head-size); margin: 0 0 .6em; font-weight: 700; }
+  .ip, .ili { font-size: var(--intro-size); line-height: 1.55; color: var(--intro-color); }
+  .ip   { margin-bottom: .7em; }
+  .ili  { padding-left: 1.3em; text-indent: -.9em; margin-bottom: .2em; }
+  .ili::before { content: "\2022\00a0\00a0"; }
+  .iend { height: 1px; margin: 32px 0 8px; background: var(--intro-rule); }
+
+  .vn { font-size: var(--vn-size); color: var(--vn-color); vertical-align: baseline; position: relative;
+        top: -.55em; line-height: 0; margin-right: .3em; font-variant-numeric: lining-nums; }
+  .hang .vn { position: absolute; top: 0; line-height: var(--lh); right: 100%; margin-right: .5em; text-indent: 0; }
+  .hang .vn.mid { position: relative; right: auto; top: -.55em; line-height: 0; margin-right: .3em; }
+  .hang .q1, .hang .q2 { text-indent: calc(var(--q-indent) * -1); }
+  .hang .q1 { padding-left: calc(var(--q-indent) * 1); }
+  .hang .q2 { padding-left: calc(var(--q-indent) * 2); }
+
+  .sc { font-variant: small-caps; }
+  .cap { font-size: var(--cap-size); color: var(--cap-color); font-weight: var(--cap-weight); line-height: 1;
+         font-variant-numeric: lining-nums; }
+  .chapter { margin-top: 32px; }
+  .cap.float { float: left; margin: .02em .22em 0 0; line-height: .95; }
+  .cap.own { display: block; margin-bottom: 4px; }
+  .cap.centre { display: block; text-align: center; margin: 8px 0; }
+  .clear { clear: both; }
+  /* Superscription beside the number: poetry always starts underneath. */
+  .opener { display: flex; gap: .7em; align-items: last baseline; }
+  .opener .d, .opener .s { margin: 0; text-align: left; flex: 1; }
+
+  .note { position: absolute; right: calc(var(--pad-r) * -1 + 8px); bottom: calc(var(--lh) / 2 - 8px); width: 16px;
+          height: 16px; border: 1px solid var(--rule); border-radius: 4px; font: 9px/14px Inter, sans-serif;
+          text-align: center; color: var(--muted); text-indent: 0; font-style: normal; }
+</style>
+</head>
+<body>
+<aside></aside>
+<main><div id="page"><div id="text"></div></div></main>
+<script>
+const DATA = {"Psalm 25": [{"t": "chapter", "n": 25}, {"t": "s", "runs": [[null, "To You I Lift Up My Soul"]]}, {"t": "d", "runs": [[1, "Of David."]], "note": 1}, {"t": "blank", "runs": []}, {"t": "q1", "runs": [[null, "To You, O LORD, I lift up my soul;"]]}, {"t": "q2", "runs": [[2, "in You, my God, I trust."]]}, {"t": "q1", "runs": [[null, "Do not let me be put to shame;"]]}, {"t": "q2", "runs": [[null, "do not let my enemies exult over me."]]}, {"t": "q1", "runs": [[3, "Surely none who wait for You will be put to shame;"]]}, {"t": "q2", "runs": [[null, "but those who engage in treachery without cause will be disgraced."]]}, {"t": "blank", "runs": []}, {"t": "q1", "runs": [[4, "Show me Your ways, O LORD;"]]}, {"t": "q2", "runs": [[null, "teach me Your paths."]]}, {"t": "q1", "runs": [[5, "Guide me in Your truth and teach me,"]]}, {"t": "q2", "runs": [[null, "for You are the God of my salvation;"]]}, {"t": "q2", "runs": [[null, "all day long I wait for You."]]}, {"t": "q1", "runs": [[6, "Remember, O LORD, Your compassion and loving devotion,"]]}, {"t": "q2", "runs": [[null, "for they are from age to age."]]}, {"t": "q1", "runs": [[7, "Remember not the sins of my youth,"]]}, {"t": "q2", "runs": [[null, "nor my rebellious acts;"]]}, {"t": "q1", "runs": [[null, "remember me according to Your loving devotion,"]]}, {"t": "q2", "runs": [[null, "because of Your goodness, O LORD."]]}, {"t": "blank", "runs": []}, {"t": "q1", "runs": [[8, "Good and upright is the LORD;"]]}, {"t": "q2", "runs": [[null, "therefore He shows sinners the way."]]}, {"t": "q1", "runs": [[9, "He guides the humble in what is right"]]}, {"t": "q2", "runs": [[null, "and teaches them His way."]]}, {"t": "q1", "runs": [[10, "All the LORD’s ways are loving and faithful"]]}, {"t": "q2", "runs": [[null, "to those who keep His covenant and His decrees."]]}, {"t": "q1", "runs": [[11, "For the sake of Your name, O LORD,"]]}, {"t": "q2", "runs": [[null, "forgive my iniquity, for it is great."]]}, {"t": "blank", "runs": []}, {"t": "q1", "runs": [[12, "Who is the man who fears the LORD?"]]}, {"t": "q2", "runs": [[null, "He will instruct him in the path chosen for him."]]}, {"t": "q1", "runs": [[13, "His soul will dwell in prosperity,"]]}, {"t": "q2", "runs": [[null, "and his descendants will inherit the land."]]}, {"t": "q1", "runs": [[14, "The LORD confides in those who fear Him,"]]}, {"t": "q2", "runs": [[null, "and reveals His covenant to them."]]}, {"t": "q1", "runs": [[15, "My eyes are always on the LORD,"]]}, {"t": "q2", "runs": [[null, "for He will free my feet from the mesh."]]}, {"t": "blank", "runs": []}, {"t": "q1", "runs": [[16, "Turn to me and be gracious,"]]}, {"t": "q2", "runs": [[null, "for I am lonely and afflicted."]]}, {"t": "q1", "runs": [[17, "The troubles of my heart increase;"]]}, {"t": "q2", "runs": [[null, "free me from my distress."]]}, {"t": "q1", "runs": [[18, "Consider my affliction and trouble,"]]}, {"t": "q2", "runs": [[null, "and take away all my sins."]]}, {"t": "q1", "runs": [[19, "Consider my enemies, for they are many,"]]}, {"t": "q2", "runs": [[null, "and they hate me with vicious hatred."]]}, {"t": "blank", "runs": []}, {"t": "q1", "runs": [[20, "Guard my soul and deliver me;"]]}, {"t": "q2", "runs": [[null, "let me not be put to shame,"]]}, {"t": "q2", "runs": [[null, "for I take refuge in You."]]}, {"t": "q1", "runs": [[21, "May integrity and uprightness preserve me,"]]}, {"t": "q2", "runs": [[null, "because I wait for You."]], "note": 2}, {"t": "blank", "runs": []}, {"t": "q1", "runs": [[22, "Redeem Israel, O God,"]]}, {"t": "q2", "runs": [[null, "from all its distress."]]}], "Psalm 1 (book start)": [{"t": "book", "runs": [[null, "Psalms"]]}, {"t": "chapter", "n": 1}, {"t": "ms", "runs": [[null, "BOOK I"]]}, {"t": "range", "runs": [[null, "Psalms 1–41"]]}, {"t": "s", "runs": [[null, "The Two Paths"]]}, {"t": "r", "runs": [[null, "(Matthew 5:3–12; Luke 6:20–23)"]]}, {"t": "q1", "runs": [[1, "Blessed is the man"]]}, {"t": "q2", "runs": [[null, "who does not walk in the counsel of the wicked,"]]}, {"t": "q1", "runs": [[null, "or set foot on the path of sinners,"]]}, {"t": "q2", "runs": [[null, "or sit in the seat of mockers."]]}, {"t": "q1", "runs": [[2, "But his delight is in the Law of the LORD,"]]}, {"t": "q2", "runs": [[null, "and on His law he meditates day and night."]]}, {"t": "q1", "runs": [[3, "He is like a tree planted by streams of water,"]]}, {"t": "q2", "runs": [[null, "yielding its fruit in season,"]]}, {"t": "q1", "runs": [[null, "whose leaf does not wither,"]]}, {"t": "q2", "runs": [[null, "and who prospers in all he does."]]}, {"t": "blank", "runs": []}, {"t": "q1", "runs": [[4, "Not so the wicked!"]]}, {"t": "q2", "runs": [[null, "For they are like chaff driven off by the wind."]]}, {"t": "q1", "runs": [[5, "Therefore the wicked will not stand in the judgment,"]]}, {"t": "q2", "runs": [[null, "nor sinners in the assembly of the righteous."]]}, {"t": "blank", "runs": []}, {"t": "q1", "runs": [[6, "For the LORD guards the path of the righteous,"]]}, {"t": "q2", "runs": [[null, "but the way of the wicked will perish."]]}], "Psalm 23-24": [{"t": "chapter", "n": 23}, {"t": "s", "runs": [[null, "The LORD Is My Shepherd"]]}, {"t": "r", "runs": [[null, "(Ezekiel 34:11–24; John 10:1–21)"]]}, {"t": "d", "runs": [[1, "A Psalm of David."]]}, {"t": "q1", "runs": [[null, "The LORD is my shepherd;"]], "note": 1}, {"t": "q2", "runs": [[null, "I shall not want."]]}, {"t": "q1", "runs": [[2, "He makes me lie down in green pastures;"]]}, {"t": "q2", "runs": [[null, "He leads me beside quiet waters."]]}, {"t": "q1", "runs": [[3, "He restores my soul;"]]}, {"t": "q2", "runs": [[null, "He guides me in the paths of righteousness"]]}, {"t": "q2", "runs": [[null, "for the sake of His name."]]}, {"t": "q1", "runs": [[4, "Even though I walk through the valley of the shadow of death,"]], "note": 2}, {"t": "q2", "runs": [[null, "I will fear no evil,"]]}, {"t": "q1", "runs": [[null, "for You are with me;"]]}, {"t": "q2", "runs": [[null, "Your rod and Your staff, they comfort me."]]}, {"t": "blank", "runs": []}, {"t": "q1", "runs": [[5, "You prepare a table before me"]]}, {"t": "q2", "runs": [[null, "in the presence of my enemies."]]}, {"t": "q1", "runs": [[null, "You anoint my head with oil;"]]}, {"t": "q2", "runs": [[null, "my cup overflows."]]}, {"t": "q1", "runs": [[6, "Surely goodness and mercy will follow me"]]}, {"t": "q2", "runs": [[null, "all the days of my life,"]]}, {"t": "q1", "runs": [[null, "and I will dwell in the house of the LORD"]]}, {"t": "q2", "runs": [[null, "forever."]], "note": 3}, {"t": "chapter", "n": 24}, {"t": "s", "runs": [[null, "The Earth Is the LORD’s"]]}, {"t": "d", "runs": [[1, "A Psalm of David."]]}, {"t": "blank", "runs": []}, {"t": "q1", "runs": [[null, "The earth is the LORD’s, and the fullness thereof,"]], "note": 1}, {"t": "q2", "runs": [[null, "the world and all who dwell therein."]]}, {"t": "q1", "runs": [[2, "For He has founded it upon the seas"]]}, {"t": "q2", "runs": [[null, "and established it upon the waters."]]}, {"t": "blank", "runs": []}, {"t": "q1", "runs": [[3, "Who may ascend the hill of the LORD?"]]}, {"t": "q2", "runs": [[null, "Who may stand in His holy place?"]]}, {"t": "q1", "runs": [[4, "He who has clean hands and a pure heart,"]]}, {"t": "q2", "runs": [[null, "who does not lift up his soul to an idol"]], "note": 2}, {"t": "q2", "runs": [[null, "or swear deceitfully."]]}, {"t": "q1", "runs": [[5, "He will receive blessing from the LORD"]]}, {"t": "q2", "runs": [[null, "and vindication from the God of his salvation."]]}, {"t": "q1", "runs": [[6, "Such is the generation of those who seek Him,"]]}, {"t": "q2", "runs": [[null, "who seek Your face, O God of Jacob."]], "note": 3}, {"t": "qr", "runs": [[null, "Selah"]]}, {"t": "q1", "runs": [[7, "Lift up your heads, O gates!"]]}, {"t": "q2", "runs": [[null, "Be lifted up, O ancient doors,"]]}, {"t": "q2", "runs": [[null, "that the King of Glory may enter!"]]}, {"t": "q1", "runs": [[8, "Who is this King of Glory?"]]}, {"t": "q2", "runs": [[null, "The LORD strong and mighty,"]]}, {"t": "q2", "runs": [[null, "the LORD mighty in battle."]]}, {"t": "q1", "runs": [[9, "Lift up your heads, O gates!"]]}, {"t": "q2", "runs": [[null, "Be lifted up, O ancient doors,"]]}, {"t": "q2", "runs": [[null, "that the King of Glory may enter!"]]}, {"t": "q1", "runs": [[10, "Who is He, this King of Glory?"]]}, {"t": "q2", "runs": [[null, "The LORD of Hosts —"]]}, {"t": "q2", "runs": [[null, "He is the King of Glory."]]}, {"t": "qr", "runs": [[null, "Selah"]]}], "2 Chronicles → Ezra": [{"t": "p", "runs": [[22, "In the first year of Cyrus king of Persia, to fulfill the word of the LORD spoken through Jeremiah, the LORD stirred the spirit of Cyrus king of Persia to send a proclamation throughout his kingdom and to put it in writing as follows:"]]}, {"t": "lf", "runs": [[23, "“This is what Cyrus king of Persia says:"]]}, {"t": "lf", "runs": [[null, "‘The LORD, the God of heaven, who has given me all the kingdoms of the earth, has appointed me to build a house for Him at Jerusalem in Judah."]]}, {"t": "lf", "runs": [[null, "Whoever among you belongs to His people, may the LORD his God be with him, and may he go up.’”"]]}, {"t": "book", "runs": [[null, "Ezra"]]}, {"t": "chapter", "n": 1}, {"t": "s", "runs": [[null, "The Proclamation of Cyrus"]]}, {"t": "r", "runs": [[null, "(2 Chronicles 36:22–23; Isaiah 45:1–25)"]]}, {"t": "p", "runs": [[1, "In the first year of Cyrus king of Persia, to fulfill the word of the LORD spoken through Jeremiah, the LORD stirred the spirit of Cyrus king of Persia to send a proclamation throughout his kingdom and to put it in writing as follows:"]]}, {"t": "lf", "runs": [[2, "“This is what Cyrus king of Persia says:"]]}, {"t": "lf", "runs": [[null, "‘The LORD, the God of heaven, who has given me all the kingdoms of the earth, has appointed me to build a house for Him at Jerusalem in Judah."]]}, {"t": "lf", "runs": [[3, "Whoever among you belongs to His people, may his God be with him, and may he go to Jerusalem in Judah and build the house of the LORD, the God of Israel; He is the God who is in Jerusalem. "], [4, "And let every survivor, wherever he lives, be assisted by the men of that region with silver, gold, goods, and livestock, along with a freewill offering for the house of God in Jerusalem.’”"]]}, {"t": "p", "runs": [[5, "So the family heads of Judah and Benjamin, along with the priests and Levites— everyone whose spirit God had stirred— prepared to go up and rebuild the house of the LORD in Jerusalem."]]}, {"t": "p", "runs": [[6, "And all their neighbors supported them with articles of silver and gold, with goods and livestock, and with valuables, in addition to all their freewill offerings."]]}, {"t": "s", "runs": [[null, "Cyrus Restores the Holy Vessels"]]}, {"t": "p", "runs": [[7, "King Cyrus also brought out the articles belonging to the house of the LORD that Nebuchadnezzar had carried away from Jerusalem and placed in the temple of his gods. "], [8, "Cyrus king of Persia had them brought out by the hand of Mithredath the treasurer, who counted them out to Sheshbazzar the prince of Judah. "], [9, "This was the inventory:"]], "note": 1}, {"t": "blank", "runs": []}, {"t": "li1", "runs": [[null, "30 gold dishes,"]], "note": 2}, {"t": "li1", "runs": [[null, "1,000 silver dishes,"]]}, {"t": "li1", "runs": [[null, "29 silver utensils,"]]}, {"t": "li1", "runs": [[10, "30 gold bowls,"]]}, {"t": "li1", "runs": [[null, "410 matching silver bowls,"]]}, {"t": "li1", "runs": [[null, "and 1,000 other articles."]]}, {"t": "p", "runs": [[11, "In all, there were 5,400 gold and silver articles. Sheshbazzar brought all these along when the exiles went up from Babylon to Jerusalem."]]}, {"t": "chapter", "n": 2}, {"t": "s", "runs": [[null, "The List of Returning Exiles"]]}, {"t": "r", "runs": [[null, "(Nehemiah 7:4–69)"]]}, {"t": "p", "runs": [[1, "Now these are the people of the province who came up from the captivity of the exiles carried away to Babylon by Nebuchadnezzar its king. They returned to Jerusalem and Judah, each to his own town, "], [2, "accompanied by Zerubbabel, Jeshua, Nehemiah, Seraiah, Reelaiah, Mordecai, Bilshan, Mispar, Bigvai, Rehum, and Baanah."]], "note": 1}, {"t": "p", "runs": [[null, "This is the count of the men of Israel:"]]}, {"t": "blank", "runs": []}, {"t": "li1", "runs": [[3, "the descendants of Parosh, 2,172;"]]}, {"t": "li1", "runs": [[4, "the descendants of Shephatiah, 372;"]]}, {"t": "li1", "runs": [[5, "the descendants of Arah, 775;"]]}, {"t": "li1", "runs": [[6, "the descendants of Pahath-moab (through the line of Jeshua and Joab), 2,812;"]]}, {"t": "li1", "runs": [[7, "the descendants of Elam, 1,254;"]]}, {"t": "li1", "runs": [[8, "the descendants of Zattu, 945;"]]}, {"t": "li1", "runs": [[9, "the descendants of Zaccai, 760;"]]}, {"t": "li1", "runs": [[10, "the descendants of Bani, 642;"]], "note": 2}, {"t": "li1", "runs": [[11, "the descendants of Bebai, 623;"]]}, {"t": "li1", "runs": [[12, "the descendants of Azgad, 1,222;"]]}, {"t": "li1", "runs": [[13, "the descendants of Adonikam, 666;"]]}, {"t": "li1", "runs": [[14, "the descendants of Bigvai, 2,056;"]]}, {"t": "li1", "runs": [[15, "the descendants of Adin, 454;"]]}, {"t": "li1", "runs": [[16, "the descendants of Ater (through Hezekiah), 98;"]]}, {"t": "li1", "runs": [[17, "the descendants of Bezai, 323;"]]}, {"t": "li1", "runs": [[18, "the descendants of Jorah, 112;"]], "note": 3}, {"t": "li1", "runs": [[19, "the descendants of Hashum, 223;"]]}, {"t": "li1", "runs": [[20, "the descendants of Gibbar, 95;"]], "note": 4}, {"t": "li1", "runs": [[21, "the men of Bethlehem, 123;"]], "note": 5}, {"t": "li1", "runs": [[22, "the men of Netophah, 56;"]]}, {"t": "li1", "runs": [[23, "the men of Anathoth, 128;"]]}, {"t": "li1", "runs": [[24, "the descendants of Azmaveth, 42;"]], "note": 6}, {"t": "li1", "runs": [[25, "the men of Kiriath-jearim, Chephirah, and Beeroth, 743;"]], "note": 7}, {"t": "li1", "runs": [[26, "the men of Ramah and Geba, 621;"]]}, {"t": "li1", "runs": [[27, "the men of Michmash, 122;"]]}, {"t": "li1", "runs": [[28, "the men of Bethel and Ai, 223;"]]}, {"t": "li1", "runs": [[29, "the descendants of Nebo, 52;"]]}, {"t": "li1", "runs": [[30, "the descendants of Magbish, 156;"]]}, {"t": "li1", "runs": [[31, "the descendants of the other Elam, 1,254;"]], "note": 8}, {"t": "li1", "runs": [[32, "the descendants of Harim, 320;"]]}, {"t": "li1", "runs": [[33, "the men of Lod, Hadid, and Ono, 725;"]]}, {"t": "li1", "runs": [[34, "the men of Jericho, 345;"]]}, {"t": "li1", "runs": [[35, "and the descendants of Senaah, 3,630."]]}, {"t": "p", "runs": [[36, "The priests:"]]}, {"t": "blank", "runs": []}, {"t": "li1", "runs": [[null, "The descendants of Jedaiah (through the house of Jeshua), 973;"]]}, {"t": "li1", "runs": [[37, "the descendants of Immer, 1,052;"]]}, {"t": "li1", "runs": [[38, "the descendants of Pashhur, 1,247;"]]}, {"t": "li1", "runs": [[39, "and the descendants of Harim, 1,017."]]}, {"t": "p", "runs": [[40, "The Levites:"]]}, {"t": "blank", "runs": []}, {"t": "li1", "runs": [[null, "the descendants of Jeshua and Kadmiel (through the line of Hodaviah), 74."]], "note": 9}, {"t": "p", "runs": [[41, "The singers:"]]}, {"t": "blank", "runs": []}, {"t": "li1", "runs": [[null, "the descendants of Asaph, 128."]]}, {"t": "p", "runs": [[42, "The gatekeepers:"]]}, {"t": "blank", "runs": []}, {"t": "li1", "runs": [[null, "the descendants of Shallum,"]]}, {"t": "li1", "runs": [[null, "the descendants of Ater,"]]}, {"t": "li1", "runs": [[null, "the descendants of Talmon,"]]}, {"t": "li1", "runs": [[null, "the descendants of Akkub,"]]}, {"t": "li1", "runs": [[null, "the descendants of Hatita,"]]}, {"t": "li1", "runs": [[null, "and the descendants of Shobai,"]]}, {"t": "li2", "runs": [[null, "139 in all."]]}, {"t": "p", "runs": [[43, "The temple servants:"]], "note": 10}, {"t": "blank", "runs": []}, {"t": "li1", "runs": [[null, "the descendants of Ziha,"]]}, {"t": "li1", "runs": [[null, "the descendants of Hasupha,"]]}, {"t": "li1", "runs": [[null, "the descendants of Tabbaoth,"]]}, {"t": "li1", "runs": [[44, "the descendants of Keros,"]]}, {"t": "li1", "runs": [[null, "the descendants of Siaha,"]], "note": 11}, {"t": "li1", "runs": [[null, "the descendants of Padon,"]]}, {"t": "li1", "runs": [[45, "the descendants of Lebanah,"]]}, {"t": "li1", "runs": [[null, "the descendants of Hagabah,"]]}, {"t": "li1", "runs": [[null, "the descendants of Akkub,"]]}, {"t": "li1", "runs": [[46, "the descendants of Hagab,"]]}, {"t": "li1", "runs": [[null, "the descendants of Shalmai,"]], "note": 12}, {"t": "li1", "runs": [[null, "the descendants of Hanan,"]]}, {"t": "li1", "runs": [[47, "the descendants of Giddel,"]]}, {"t": "li1", "runs": [[null, "the descendants of Gahar,"]]}, {"t": "li1", "runs": [[null, "the descendants of Reaiah,"]]}, {"t": "li1", "runs": [[48, "the descendants of Rezin,"]]}, {"t": "li1", "runs": [[null, "the descendants of Nekoda,"]]}, {"t": "li1", "runs": [[null, "the descendants of Gazzam,"]]}, {"t": "li1", "runs": [[49, "the descendants of Uzza,"]]}, {"t": "li1", "runs": [[null, "the descendants of Paseah,"]]}, {"t": "li1", "runs": [[null, "the descendants of Besai,"]]}, {"t": "li1", "runs": [[50, "the descendants of Asnah,"]]}, {"t": "li1", "runs": [[null, "the descendants of Meunim,"]]}, {"t": "li1", "runs": [[null, "the descendants of Nephusim,"]], "note": 13}, {"t": "li1", "runs": [[51, "the descendants of Bakbuk,"]]}, {"t": "li1", "runs": [[null, "the descendants of Hakupha,"]]}, {"t": "li1", "runs": [[null, "the descendants of Harhur,"]]}, {"t": "li1", "runs": [[52, "the descendants of Bazluth,"]], "note": 14}, {"t": "li1", "runs": [[null, "the descendants of Mehida,"]]}, {"t": "li1", "runs": [[null, "the descendants of Harsha,"]]}, {"t": "li1", "runs": [[53, "the descendants of Barkos,"]]}, {"t": "li1", "runs": [[null, "the descendants of Sisera,"]]}, {"t": "li1", "runs": [[null, "the descendants of Temah,"]]}, {"t": "li1", "runs": [[54, "the descendants of Neziah,"]]}, {"t": "li1", "runs": [[null, "and the descendants of Hatipha."]]}, {"t": "p", "runs": [[55, "The descendants of the servants of Solomon:"]]}, {"t": "blank", "runs": []}, {"t": "li1", "runs": [[null, "the descendants of Sotai,"]]}, {"t": "li1", "runs": [[null, "the descendants of Hassophereth,"]]}, {"t": "li1", "runs": [[null, "the descendants of Peruda,"]], "note": 15}, {"t": "li1", "runs": [[56, "the descendants of Jaala,"]]}, {"t": "li1", "runs": [[null, "the descendants of Darkon,"]]}, {"t": "li1", "runs": [[null, "the descendants of Giddel,"]]}, {"t": "li1", "runs": [[57, "the descendants of Shephatiah,"]]}, {"t": "li1", "runs": [[null, "the descendants of Hattil,"]]}, {"t": "li1", "runs": [[null, "the descendants of Pochereth-hazzebaim,"]]}, {"t": "li1", "runs": [[null, "and the descendants of Ami."]], "note": 16}, {"t": "li1", "runs": [[58, "The temple servants and descendants of the servants of Solomon numbered 392 in all."]]}, {"t": "p", "runs": [[59, "The following came up from Tel-melah, Tel-harsha, Cherub, Addan, and Immer, but they could not prove that their families were descended from Israel:"]], "note": 17}, {"t": "blank", "runs": []}, {"t": "li1", "runs": [[60, "the descendants of Delaiah,"]]}, {"t": "li1", "runs": [[null, "the descendants of Tobiah,"]]}, {"t": "li1", "runs": [[null, "and the descendants of Nekoda,"]]}, {"t": "li2", "runs": [[null, "652 in all."]]}, {"t": "blank", "runs": []}, {"t": "li1", "runs": [[61, "And from among the priests: the descendants of Hobaiah,"]]}, {"t": "li1", "runs": [[null, "the descendants of Hakkoz,"]]}, {"t": "li1", "runs": [[null, "and the descendants of Barzillai (who had married a daughter of Barzillai the Gileadite and was called by their name)."]]}, {"t": "blank", "runs": []}, {"t": "li1", "runs": [[62, "These men searched for their family records, but they could not find them and so were excluded from the priesthood as unclean. "], [63, "The governor ordered them not to eat the most holy things until there was a priest to consult the Urim and Thummim."]], "note": 18}, {"t": "p", "runs": [[64, "The whole assembly numbered 42,360, "], [65, "in addition to their 7,337 menservants and maidservants, as well as their 200 male and female singers. "], [66, "They had 736 horses, 245 mules, "], [67, "435 camels, and 6,720 donkeys."]]}, {"t": "s", "runs": [[null, "Offerings by the Exiles"]]}, {"t": "r", "runs": [[null, "(Exodus 38:21–31; Nehemiah 7:70–73)"]]}, {"t": "p", "runs": [[68, "When they arrived at the house of the LORD in Jerusalem, some of the heads of the families gave freewill offerings to rebuild the house of God on its original site. "], [69, "According to their ability, they gave to the treasury for this work 61,000 darics of gold, 5,000 minas of silver, and 100 priestly garments."]], "note": 20}, {"t": "p", "runs": [[70, "So the priests, the Levites, the singers, the gatekeepers, and the temple servants, along with some of the people, settled in their own towns; and the rest of the Israelites settled in their towns."]], "note": 21}], "John 3": [{"t": "chapter", "n": 3}, {"t": "s", "runs": [[null, "Jesus and Nicodemus"]]}, {"t": "r", "runs": [[null, "(Genesis 22:1–10; Romans 5:6–11)"]]}, {"t": "p", "runs": [[1, "Now there was a man of the Pharisees named Nicodemus, a leader of the Jews. "], [2, "He came to Jesus at night and said, “Rabbi, we know that You are a teacher who has come from God. For no one could perform the signs You are doing if God were not with him.”"]]}, {"t": "p", "runs": [[3, "Jesus replied, “Truly, truly, I tell you, no one can see the kingdom of God unless he is born again.”"]], "note": 1}, {"t": "p", "runs": [[4, "“How can a man be born when he is old?” Nicodemus asked. “Can he enter his mother’s womb a second time to be born?”"]]}, {"t": "p", "runs": [[5, "Jesus answered, “Truly, truly, I tell you, no one can enter the kingdom of God unless he is born of water and the Spirit. "], [6, "Flesh is born of flesh, but spirit is born of the Spirit. "], [7, "Do not be amazed that I said, ‘You must be born again.’ "], [8, "The wind blows where it wishes. You hear its sound, but you do not know where it comes from or where it is going. So it is with everyone born of the Spirit.”"]], "note": 2}, {"t": "p", "runs": [[9, "“How can this be?” Nicodemus asked."]]}, {"t": "p", "runs": [[10, "“You are Israel’s teacher,” said Jesus, “and you do not understand these things? "], [11, "Truly, truly, I tell you, we speak of what we know, and we testify to what we have seen, and yet you people do not accept our testimony."]]}, {"t": "p", "runs": [[12, "If I have told you about earthly things and you do not believe, how will you believe if I tell you about heavenly things? "], [13, "No one has ascended into heaven except the One who descended from heaven— the Son of Man. "], [14, "Just as Moses lifted up the snake in the wilderness, so the Son of Man must be lifted up, "], [15, "that everyone who believes in Him may have eternal life."]], "note": 4}, {"t": "p", "runs": [[16, "For God so loved the world that He gave His one and only Son, that everyone who believes in Him shall not perish but have eternal life. "], [17, "For God did not send His Son into the world to condemn the world, but to save the world through Him. "], [18, "Whoever believes in Him is not condemned, but whoever does not believe has already been condemned, because he has not believed in the name of God’s one and only Son."]], "note": 5}, {"t": "p", "runs": [[19, "And this is the verdict: The Light has come into the world, but men loved the darkness rather than the Light because their deeds were evil. "], [20, "Everyone who does evil hates the Light, and does not come into the Light for fear that his deeds will be exposed. "], [21, "But whoever practices the truth comes into the Light, so that it may be seen clearly that what he has done has been accomplished in God.”"]], "note": 6}, {"t": "s", "runs": [[null, "John’s Testimony about Jesus"]]}, {"t": "p", "runs": [[22, "After this, Jesus and His disciples went into the Judean countryside, where He spent some time with them and baptized."]]}, {"t": "p", "runs": [[23, "Now John was also baptizing at Aenon near Salim, because the water was plentiful there, and people kept coming to be baptized. "], [24, "(For John had not yet been thrown into prison.)"]]}, {"t": "p", "runs": [[25, "Then a dispute arose between John’s disciples and a certain Jew over the issue of ceremonial washing. "], [26, "So John’s disciples came to him and said, “Look, Rabbi, the One who was with you beyond the Jordan, the One you testified about — He is baptizing, and everyone is going to Him.”"]], "note": 7}, {"t": "p", "runs": [[27, "John replied, “A man can receive only what is given him from heaven. "], [28, "You yourselves can testify that I said, ‘I am not the Christ, but am sent ahead of Him.’ "], [29, "The bride belongs to the bridegroom. The friend of the bridegroom stands and listens for him, and is overjoyed to hear the bridegroom’s voice. That joy is mine, and it is now complete. "], [30, "He must increase; I must decrease."]]}, {"t": "p", "runs": [[31, "The One who comes from above is above all. The one who is from the earth belongs to the earth and speaks as one from the earth. The One who comes from heaven is above all. "], [32, "He testifies to what He has seen and heard, yet no one accepts His testimony. "], [33, "Whoever accepts His testimony has certified that God is truthful. "], [34, "For the One whom God has sent speaks the words of God, for God gives the Spirit without limit."]], "note": 8}, {"t": "p", "runs": [[35, "The Father loves the Son and has placed all things in His hands. "], [36, "Whoever believes in the Son has eternal life. Whoever rejects the Son will not see life. Instead, the wrath of God remains on him.”"]], "note": 9}], "Book intro (invented)": [{"t": "q1", "runs": [[19, "Those from the Negev will possess the mountains of Esau;"]]}, {"t": "q2", "runs": [[null, "those from the foothills will possess the land of the Philistines."]], "note": 4}, {"t": "q1", "runs": [[null, "They will occupy the fields of Ephraim and Samaria,"]]}, {"t": "q2", "runs": [[null, "and Benjamin will possess Gilead."]]}, {"t": "q1", "runs": [[20, "And the exiles of this host of the Israelites"]]}, {"t": "q2", "runs": [[null, "will possess the land of the Canaanites as far as Zarephath;"]]}, {"t": "q1", "runs": [[null, "and the exiles from Jerusalem who are in Sepharad"]]}, {"t": "q2", "runs": [[null, "will possess the cities of the Negev."]]}, {"t": "q1", "runs": [[21, "The deliverers will ascend Mount Zion"]], "note": 5}, {"t": "q2", "runs": [[null, "to rule over the mountains of Esau."]]}, {"t": "blank", "runs": []}, {"t": "q1", "runs": [[null, "And the kingdom will belong to the LORD."]]}, {"t": "book", "runs": [[null, "Jonah"]]}, {"t": "ih", "runs": [[null, "Introduction"]]}, {"t": "ip", "runs": [[null, "This is an invented introduction, here only to show the layout. It says who the book is about and what to watch for, in the plain voice a translation might use before chapter one."]]}, {"t": "ip", "runs": [[null, "A second paragraph shows the spacing between paragraphs, and how a longer one settles into the column before the list below."]]}, {"t": "ili", "runs": [[null, "First, an invented outline entry that is long enough to wrap onto a second line."]]}, {"t": "ili", "runs": [[null, "Then, a shorter entry."]]}, {"t": "ili", "runs": [[null, "Finally, one more to close the outline."]]}, {"t": "iend", "runs": [[null, ""]]}, {"t": "chapter", "n": 1}, {"t": "s", "runs": [[null, "Jonah Flees from the LORD"]]}, {"t": "r", "runs": [[null, "(Nahum 1:1–15)"]]}, {"t": "p", "runs": [[1, "Now the word of the LORD came to Jonah son of Amittai, saying, "], [2, "“Get up! Go to the great city of Nineveh and preach against it, because its wickedness has come up before Me.”"]]}, {"t": "p", "runs": [[3, "Jonah, however, got up to flee to Tarshish, away from the presence of the LORD. He went down to Joppa and found a ship bound for Tarshish. So he paid the fare and went aboard to sail for Tarshish, away from the presence of the LORD."]]}, {"t": "s", "runs": [[null, "The Great Storm"]]}, {"t": "r", "runs": [[null, "(Acts 27:13–26)"]]}, {"t": "p", "runs": [[4, "Then the LORD hurled a great wind upon the sea, and such a violent storm arose that the ship was in danger of breaking apart. "], [5, "The sailors were afraid, and each cried out to his own god. And they threw the ship’s cargo into the sea to lighten the load. But Jonah had gone down to the lowest part of the vessel, where he lay down and fell into a deep sleep."]]}, {"t": "p", "runs": [[6, "The captain approached him and said, “How can you sleep? Get up and call upon your God. Perhaps this God will consider us, so that we may not perish.”"]]}, {"t": "p", "runs": [[7, "“Come!” said the sailors to one another. “Let us cast lots to find out who is responsible for this calamity that is upon us.”"]]}, {"t": "p", "runs": [[null, "So they cast lots, and the lot fell on Jonah."]]}, {"t": "p", "runs": [[8, "“Tell us now,” they demanded, “who is to blame for this calamity that is upon us? What is your occupation, and where have you come from? What is your country, and who are your people?”"]]}, {"t": "p", "runs": [[9, "“I am a Hebrew,” replied Jonah. “I worship the LORD, the God of the heavens, who made the sea and the dry land.”"]]}, {"t": "p", "runs": [[10, "Then the men were even more afraid and said to him, “What have you done?” The men knew that he was fleeing from the presence of the LORD, because he had told them."]]}, {"t": "s", "runs": [[null, "Jonah Cast into the Sea"]]}, {"t": "p", "runs": [[11, "Now the sea was growing worse and worse, so they said to Jonah, “What must we do to you to calm this sea for us?”"]]}, {"t": "p", "runs": [[12, "“Pick me up,” he answered, “and cast me into the sea, so it may quiet down for you. For I know that I am to blame for this violent storm that has come upon you.”"]]}, {"t": "p", "runs": [[13, "Nevertheless, the men rowed hard to get back to dry land, but they could not, for the sea was raging against them more and more."]], "note": 1}, {"t": "p", "runs": [[14, "So they cried out to the LORD: “Please, O LORD, do not let us perish on account of this man’s life! Do not charge us with innocent blood! For You, O LORD, have done as You pleased.”"]]}, {"t": "p", "runs": [[15, "Then they picked up Jonah and cast him into the sea, and the raging sea grew calm."]]}, {"t": "p", "runs": [[16, "Then the men feared the LORD greatly, and they offered a sacrifice to the LORD and made vows to Him."]]}, {"t": "p", "runs": [[17, "Now the LORD had appointed a great fish to swallow Jonah, and Jonah spent three days and three nights in the belly of the fish."]]}]};
+
+const FONTS = { "Source Serif 4": "'Source Serif 4', serif", "Literata": "Literata, serif", "Crimson Pro": "'Crimson Pro', serif",
+  "Lora": "Lora, serif", "Merriweather": "Merriweather, serif", "EB Garamond": "'EB Garamond', serif",
+  "Gentium Book Plus": "'Gentium Book Plus', serif", "Georgia": "Georgia, serif", "Inter (current)": "Inter, sans-serif" };
+
+const THEMES = {
+  Light: { bg: "#ffffff", fg: "#1f1f1f", muted: "#6f6f6f", cap: "#a9a9a9", rule: "#d8d8d8", accent: "#2f6fb8" },
+  Warm:  { bg: "#f5f0ef", fg: "#46413c", muted: "#7b746f", cap: "#aca8a5", rule: "#ddd5d2", accent: "#8a5a3b" },
+  Sepia: { bg: "#f5edda", fg: "#3b3228", muted: "#7d6f5c", cap: "#b3a488", rule: "#ddd0b4", accent: "#8a5a2b" },
+  Dark:  { bg: "#1e1e1e", fg: "#d8d5d2", muted: "#8f8a86", cap: "#6d6965", rule: "#3d3a38", accent: "#8ab4f8" },
+  Black: { bg: "#000000", fg: "#e0e0e0", muted: "#8a8a8a", cap: "#666666", rule: "#333333", accent: "#8ab4f8" } };
+
+// [key, label, options | [min,max,step]]
+const GROUPS = [
+  ["Sample", [["sample", "Passage", Object.keys(DATA)], ["device", "Width", ["Phone 390", "Tablet 625", "Desktop 760"]],
+              ["theme", "Theme", Object.keys(THEMES)]]],
+  ["Text", [["font", "Font", Object.keys(FONTS)], ["size", "Size", [15, 26, 1]], ["lh", "Line height", [1.3, 1.9, .05]],
+            ["lord", "LORD small caps", ["on", "off"]]]],
+  ["Verse numbers", [["vnPos", "Position", ["inline", "hanging", "hidden"]], ["vnColor", "Colour", ["muted", "accent", "text"]],
+                     ["vnSize", "Size (em)", [.5, .85, .01]], ["v1", "Show verse 1", ["off", "on"]]]],
+  ["Chapter number", [["capStyle", "Style", ["drop cap", "own line", "centred"]], ["capSize", "Size (lines)", [1.2, 3, .1]],
+                      ["capColor", "Colour", ["light", "muted", "text", "accent"]], ["capWeight", "Weight", ["400", "300", "700"]]]],
+  ["Headings", [["headStyle", "Section style", ["boldital", "bold", "ital", "smallcaps"]], ["headSize", "Section size (em)", [.85, 1.4, .05]],
+                ["headAlign", "Alignment", ["left", "center"]], ["dStyle", "'Of David'", ["italic", "plain", "bold"]],
+                ["bookAlign", "Book title", ["center", "left"]], ["bookSize", "Title size", [24, 56, 1]],
+                ["bookColor", "Title colour", ["text", "muted"]], ["bookRule", "Title rule", ["on", "off"]]]],
+  ["Book intro", [["introText", "Text", ["smaller", "same as body", "smaller muted"]], ["introRule", "End divider", ["on", "off"]]]],
+  ["Spacing", [["margin", "Side margin", [12, 64, 2]], ["qIndent", "Poetry indent (em)", [.5, 2, .1]],
+               ["stanza", "Stanza gap (lines)", [0, 1, .1]], ["paraGap", "Paragraph gap (lines)", [0, 1, .1]],
+               ["paraIndent", "Indent paragraphs", ["off", "on"]]]] ];
+
+const PRESETS = {
+  "Inspired": { font: "Source Serif 4", size: 19, lh: 1.6, lord: "on", vnPos: "inline", vnColor: "muted", vnSize: .65, v1: "off",
+    capStyle: "drop cap", capSize: 2, capColor: "light", capWeight: "400", headStyle: "boldital", headSize: 1.05, headAlign: "left",
+    dStyle: "italic", bookAlign: "center", bookSize: 36, bookColor: "text", bookRule: "on", margin: 40, qIndent: 1, stanza: .4,
+    paraGap: 0, paraIndent: "off", theme: "Warm", introText: "smaller", introRule: "on" },
+  "Current app": { font: "Inter (current)", size: 19, lh: 1.6, lord: "off", vnPos: "inline", vnColor: "text", vnSize: .65, v1: "on",
+    capStyle: "own line", capSize: 1.4, capColor: "text", capWeight: "700", headStyle: "bold", headSize: 1, headAlign: "left",
+    dStyle: "bold", bookAlign: "left", bookSize: 30, bookColor: "text", bookRule: "off", margin: 24, qIndent: 1, stanza: 0,
+    paraGap: 0, paraIndent: "off", theme: "Light", introText: "same as body", introRule: "off" } };
+
+const state = { sample: Object.keys(DATA)[0], device: "Tablet 625", ...PRESETS.Inspired };
+try { Object.assign(state, JSON.parse(decodeURIComponent(location.hash.slice(1)) || "{}")); } catch {}
+
+const aside = document.querySelector("aside"), page = document.querySelector("#page"), text = document.querySelector("#text");
+const el = (tag, cls, parent) => { const e = document.createElement(tag); if (cls) e.className = cls; parent?.append(e); return e; };
+
+function buildControls() {
+  aside.textContent = "";
+  for (const name in PRESETS) {
+    const b = el("button", "", aside); b.textContent = name;
+    b.onclick = () => { Object.assign(state, PRESETS[name]); buildControls(); render(); };
+  }
+  for (const [title, controls] of GROUPS) {
+    el("h3", "", aside).textContent = title;
+    for (const [key, label, opts] of controls) {
+      const l = el("label", "", aside); el("span", "", l).textContent = label;
+      let input;
+      if (typeof opts[0] === "number") {
+        input = el("input", "", l); input.type = "range"; [input.min, input.max, input.step] = opts;
+        input.oninput = () => { state[key] = +input.value; render(); };
+      } else {
+        input = el("select", "", l); for (const o of opts) el("option", "", input).textContent = o;
+        input.onchange = () => { state[key] = input.value; render(); };
+      }
+      input.value = state[key]; input.id = key;
+    }
+  }
+  el("h3", "", aside).textContent = "Current settings (copy to me)";
+  el("textarea", "", aside).id = "out";
+}
+
+function words(node, s) {
+  if (state.lord === "off") { node.append(s); return; }
+  s.split(/\b(LORD|GOD)\b/).forEach((part, i) => {
+    if (i % 2) el("span", "sc", node).textContent = part[0] + part.slice(1).toLowerCase();
+    else node.append(part);
+  });
+}
+
+function fill(node, block) {
+  block.runs.forEach(([verse, str], i) => {
+    if (verse && state.vnPos !== "hidden" && (verse !== 1 || state.v1 === "on"))
+      el("span", "vn" + (i ? " mid" : ""), node).textContent = verse;
+    words(node, str);
+  });
+  if (block.note) el("span", "note", node).textContent = block.note;
+}
+
+function line(block, parent, firstProse) {
+  const t = block.t;
+  if (t === "blank") return el("div", "blank", parent);
+  let cls = "row " + t;
+  if (t === "s") cls += " " + state.headStyle;
+  if (t === "d") cls += " " + state.dStyle;
+  if (t === "p") cls += " gap-p" + (state.paraIndent === "on" && !firstProse ? " indent" : "");
+  if (t === "book") cls += (state.bookRule === "on" ? " rule " : " ") + state.bookAlign;
+  const node = el("div", cls, parent);
+  fill(node, block);
+  return node;
+}
+
+function render() {
+  const th = THEMES[state.theme], st = document.documentElement.style, lhPx = state.size * state.lh;
+  const vars = { "--bg": th.bg, "--fg": th.fg, "--muted": th.muted, "--rule": th.rule, "--font": FONTS[state.font],
+    "--size": state.size + "px", "--lh": lhPx + "px", "--vn-size": state.vnSize + "em",
+    "--vn-color": { muted: th.muted, accent: th.accent, text: th.fg }[state.vnColor],
+    "--cap-size": Math.round(state.capSize * lhPx) + "px", "--cap-weight": state.capWeight,
+    "--cap-color": { light: th.cap, muted: th.muted, text: th.fg, accent: th.accent }[state.capColor],
+    "--head-align": state.headAlign, "--head-size": state.headSize + "em", "--book-align": state.bookAlign,
+    "--book-size": state.bookSize + "px", "--book-color": state.bookColor === "text" ? th.fg : th.muted,
+    "--q-indent": state.qIndent + "em", "--stanza-gap": state.stanza * lhPx + "px", "--para-gap": state.paraGap * lhPx + "px",
+    "--intro-size": state.introText === "same as body" ? "1em" : ".9em",
+    "--intro-color": state.introText === "smaller muted" ? th.muted : th.fg,
+    "--intro-rule": state.introRule === "on" ? th.rule : "transparent",
+    "--pad-l": state.margin + "px", "--pad-r": Math.max(state.margin, 32) + "px" };
+  for (const k in vars) st.setProperty(k, vars[k]);
+  page.style.width = state.device.split(" ")[1] + "px";
+  text.className = state.vnPos === "hanging" ? "hang" : "";
+  // Hanging numbers need room to the left of the text.
+  if (state.vnPos === "hanging") st.setProperty("--pad-l", Math.max(state.margin, 36) + "px");
+  text.textContent = "";
+
+  const blocks = DATA[state.sample];
+  let pending = null, firstProse = false;
+  for (let i = 0; i < blocks.length; i++) {
+    const b = blocks[i];
+    if (b.t === "chapter") { pending = b.n; firstProse = true; continue; }
+    // The number opens at the first line of scripture (or superscription); headings stay above it.
+    if (pending && !["s", "r", "ms", "blank", "range"].includes(b.t)) {
+      const wrap = el("div", "chapter", text);
+      const beside = state.capStyle === "drop cap" && b.t === "d";
+      if (beside) {
+        const row = el("div", "opener", wrap);
+        el("span", "cap", row).textContent = pending;
+        line(b, row);
+      } else {
+        const poetry = /^q/.test(b.t);
+        const mode = state.capStyle === "centred" ? "centre" : state.capStyle === "own line" || poetry || b.t === "d" ? "own" : "float";
+        el("span", "cap " + mode, wrap).textContent = pending;
+        line(b, wrap, true); if (b.t !== "d") firstProse = false;
+      }
+      pending = null; continue;
+    }
+    if (b.t === "range") continue;
+    line(b, text, firstProse);
+    if (b.t === "p") firstProse = false;
+  }
+  location.hash = encodeURIComponent(JSON.stringify(state));
+  const base = PRESETS.Inspired;
+  document.querySelector("#out").value = "Inspired, except: " +
+    (Object.keys(base).filter(k => String(state[k]) !== String(base[k])).map(k => `${k}=${state[k]}`).join(", ") || "nothing");
+  for (const k in state) { const i = document.getElementById(k); if (i) i.value = state[k]; }
+}
+
+buildControls();
+render();
+</script>
+</body>
+</html>
