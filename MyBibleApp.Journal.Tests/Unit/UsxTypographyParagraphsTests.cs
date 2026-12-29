@@ -86,6 +86,53 @@ public class UsxTypographyParagraphsTests
         Assert.Equal((2, 1), (p[^1].StartChapter, p[^1].StartVerse));
     }
 
+    [Theory]
+    [InlineData("ms")]
+    [InlineData("ms1")]
+    [InlineData("ms2")]
+    public void Book_Division_Drops_The_Chapter_Range_Under_It(string style)
+    {
+        var p = Parse($"""
+            <usx version="3.0"><book code="PSA" style="id">Test</book><chapter number="1" style="c"/>
+            <para style="{style}">BOOK I</para><para style="d">Songs 1–41</para>
+            <para style="p"><verse number="1" style="v"/>Words.</para></usx>
+            """).TypographyParagraphs;
+
+        Assert.Equal(new[] { "Test", "BOOK I", "Words." }, p.Select(x => x.Text));
+        Assert.Equal(TypographyKind.BookDivision, p[1].Kind);
+        Assert.True(p[1].IsHeading);
+        Assert.Equal(1, p[2].ChapterDropCap);
+    }
+
+    [Fact] // the division closes the chapter before, so what opens the next one is not its range line
+    public void Superscription_In_The_Chapter_After_A_Book_Division_Is_Kept()
+    {
+        var p = Parse("""
+            <usx version="3.0"><book code="PSA" style="id">Test</book><chapter number="1" style="c"/>
+            <para style="ms">BOOK II</para><chapter number="2" style="c"/>
+            <para style="d">A song for 2 choirs.</para></usx>
+            """).TypographyParagraphs;
+
+        Assert.Equal(TypographyKind.Superscription, p[^1].Kind);
+        Assert.Equal("A song for 2 choirs.", p[^1].Text);
+        Assert.Equal(2, p[^1].ChapterDropCap);
+    }
+
+    [Theory] // a range line has no verse in it and does have numbers
+    [InlineData("<verse number=\"1\" style=\"v\"/>A song for 2 choirs.", "A song for 2 choirs.")]
+    [InlineData("Of a singer.", "Of a singer.")]
+    public void Superscription_Right_After_A_Book_Division_Is_Kept(string content, string text)
+    {
+        var p = Parse($"""
+            <usx version="3.0"><book code="PSA" style="id">Test</book><chapter number="1" style="c"/>
+            <para style="ms">BOOK I</para><para style="d">{content}</para></usx>
+            """).TypographyParagraphs;
+
+        Assert.Equal(TypographyKind.Superscription, p[^1].Kind);
+        Assert.Equal(text, p[^1].Text);
+        Assert.Equal(1, p[^1].ChapterDropCap);
+    }
+
     [Fact] // the loaders keep the source's whitespace, so words and punctuation are spaced as written
     public void Spacing_Follows_The_Source()
     {

@@ -39,6 +39,7 @@ internal static class UsxTypographyParagraphs
                     inFrontMatter = false;
                 }
 
+                previousStyle = null; // a book division at the end of one chapter says nothing about the next
                 continue;
             }
 
@@ -48,7 +49,7 @@ internal static class UsxTypographyParagraphs
             }
 
             var style = element.Attribute("style")?.Value ?? string.Empty;
-            var followsBookDivision = previousStyle == "ms";
+            var followsBookDivision = previousStyle is not null && IsBookDivision(previousStyle);
             previousStyle = style;
 
             if (style == "b")
@@ -57,8 +58,8 @@ internal static class UsxTypographyParagraphs
                 continue;
             }
 
-            // Not shown: the copyright line, and the chapter range under a book division.
-            if (style == "rem" || (style == "d" && followsBookDivision))
+            // The copyright line is not shown.
+            if (style == "rem")
             {
                 continue;
             }
@@ -78,6 +79,12 @@ internal static class UsxTypographyParagraphs
             }
 
             if (string.IsNullOrWhiteSpace(text))
+            {
+                continue;
+            }
+
+            // Nor is the chapter range under a book division. A real superscription there has verse text or no numbers.
+            if (style == "d" && followsBookDivision && IsRangeLine(element, text))
             {
                 continue;
             }
@@ -159,9 +166,14 @@ internal static class UsxTypographyParagraphs
         return style.StartsWith('i') ? TypographyKind.IntroText : TypographyKind.None;
     }
 
+    private static bool IsBookDivision(string style) => style is "ms" or "ms1" or "ms2";
+
+    private static bool IsRangeLine(XElement paragraph, string text) =>
+        text.Any(char.IsDigit) && paragraph.Descendants().All(x => x.Name.LocalName != "verse");
+
     private static TypographyKind BodyKind(string style) => style switch
     {
-        "ms" => TypographyKind.BookDivision,
+        _ when IsBookDivision(style) => TypographyKind.BookDivision,
         "mr" => TypographyKind.SectionHeading,
         "qa" => TypographyKind.AcrosticHeading,
         "r" => TypographyKind.CrossReference,
