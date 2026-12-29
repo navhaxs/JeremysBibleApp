@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using MyBibleApp.Helpers;
 using MyBibleApp.UiTests.Support;
 using MyBibleApp.Views;
@@ -104,6 +105,45 @@ public class FlingScrollTests
             var main = window.FindByName<MainView>("MainView")!;
             StartFling(main, FlingTuning.Default.MinVelocity - 1);
             Assert.False(IsFlinging(main));
+            window.Close();
+            await Task.CompletedTask;
+        });
+    }
+
+    // Otherwise the coast keeps adding its own steps on top of the wheel's, and the two fight.
+    [Theory]
+    [InlineData(200)] // over the text, where the ListBox's scroll viewer takes the wheel
+    [InlineData(8)]   // over the left margin, where the view forwards it
+    public async Task Turning_The_Mouse_Wheel_Takes_Over_From_A_Fling(double x)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            var window = UiTestHelpers.OpenMainWindow(390, 844);
+            var main = window.FindByName<MainView>("MainView")!;
+            var sv = ReaderScroll(main);
+
+            ScrollTo(main, 1500);
+            StartFling(main, 3000);
+            // Read when the wheel arrives: the headless input call renders a frame first, which moves the fling.
+            var atWheel = double.NaN;
+            window.AddHandler(InputElement.PointerWheelChangedEvent, (_, _) => atWheel = sv.Offset.Y,
+                RoutingStrategies.Tunnel, handledEventsToo: true);
+
+            window.MouseWheel(new Point(x, 400), new Vector(0, 1)); // one notch back up, against the coast
+            UiTestHelpers.Settle();
+
+            Assert.False(IsFlinging(main), "the wheel must stop the fling");
+            var wheeled = sv.Offset.Y;
+            Assert.True(wheeled < atWheel, "the wheel itself should still scroll");
+
+            for (var i = 0; i < 5; i++)
+            {
+                AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                UiTestHelpers.Settle();
+                Thread.Sleep(20);
+            }
+
+            Assert.Equal(wheeled, sv.Offset.Y);
             window.Close();
             await Task.CompletedTask;
         });

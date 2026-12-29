@@ -596,6 +596,10 @@ public partial class MainView : UserControl
         this.AddHandler(PointerPressedEvent, OnMarginTouchPressed,
             routes: RoutingStrategies.Tunnel, handledEventsToo: true);
 
+        // The wheel takes over from a coast, as a press does. Tunnel: the ListBox marks wheel events handled.
+        this.AddHandler(PointerWheelChangedEvent, (_, _) => StopFling(),
+            routes: RoutingStrategies.Tunnel, handledEventsToo: true);
+
         if (_inkAreaGrid != null)
         {
             _inkAreaGrid.AddHandler(PointerMovedEvent, OnMarginTouchMoved, handledEventsToo: true);
