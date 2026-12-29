@@ -164,14 +164,12 @@ public class JumpLoadingTests
         });
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task Resting_The_Thumb_Loads_The_Text_And_Release_Does_Not_Move_It(bool infiniteScroll)
+    [Fact]
+    public async Task Resting_The_Thumb_Loads_The_Text_And_Release_Does_Not_Move_It()
     {
         await HeadlessSession.RunAsync(async () =>
         {
-            var reader = ChapterScrollRailTests.Open("Psalms", 1, infiniteScroll);
+            var reader = ChapterScrollRailTests.Open("Psalms", 1);
 
             double heldTop = 0;
             var chapter = 0;
@@ -181,7 +179,7 @@ public class JumpLoadingTests
                 chapter = reader.Rail.ThumbChapter;
                 Assert.True(TextUnderReadingLine(reader, chapter), $"no Psalm {chapter} text under the reading line while held");
                 heldTop = TopOfChapter(reader, chapter);
-                reader.Window.Screenshot($"jump-thumb-rest-{infiniteScroll}");
+                reader.Window.Screenshot("jump-thumb-rest");
             });
 
             Assert.InRange(TopOfChapter(reader, chapter), heldTop - 1, heldTop + 1);

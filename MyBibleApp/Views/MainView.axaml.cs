@@ -114,6 +114,7 @@ public partial class MainView : UserControl
     private double _lastDragFraction;
     private bool _isPressedOnTrack;
     private double _dragStartY;
+    private double _railGrabOffset; // pointer height minus thumb centre, when the drag began on the thumb
     private ScrollViewer? _paragraphScrollViewer;
     private bool _isScrollTrackingAttached;
     private bool _waitingForLayoutToAttachScrollViewer;
@@ -604,6 +605,7 @@ public partial class MainView : UserControl
         {
             _inkAreaGrid.AddHandler(PointerMovedEvent, OnMarginTouchMoved, handledEventsToo: true);
             _inkAreaGrid.AddHandler(PointerReleasedEvent, OnMarginTouchReleased, handledEventsToo: true);
+            _inkAreaGrid.AddHandler(PointerCaptureLostEvent, OnMarginTouchCaptureLost);
             // Forward unhandled wheel events from the margins to the scroll viewer.
             // When the pointer is over the ListBox, its internal ScrollViewer marks
             // the event handled; handledEventsToo:false means we only see margin hits.
@@ -677,6 +679,7 @@ public partial class MainView : UserControl
         // takes no touches at all, so a finger at the screen edge cannot start a drag by accident.
         if (!PlatformHelper.IsDesktop && _scrollRail != null)
         {
+            _scrollRail.TrackTakesInput = false;
             _scrollRail.IsHitTestVisible = false;
             _paragraphList.AddHandler(TappedEvent, OnListBoxTapped, handledEventsToo: false);
         }
@@ -1495,14 +1498,25 @@ public partial class MainView : UserControl
         // longer a strong reason to throttle this at all.
         var (topParagraph, topOffset, topBodyText) = GetTopVisibleParagraphsOnce();
 
-        if (_scrollRail != null && !_isDraggingProgressBar && !_suppressScrollEventsForTabSwitch &&
-            ReadingLineFraction(scrollViewer) is { } fraction)
+        var plain = IsInfiniteScrollDisabled;
+        if (_scrollRail != null)
         {
-            _scrollRail.ThumbFraction = fraction;
+            _scrollRail.IsPlain = plain;
+            if (plain)
+                _scrollRail.ViewportShare = scrollViewer.Extent.Height > 0
+                    ? scrollViewer.Viewport.Height / scrollViewer.Extent.Height
+                    : 1;
+
+            if (!_isDraggingProgressBar && !_suppressScrollEventsForTabSwitch &&
+                (plain ? ScrolledFraction(scrollViewer) : ReadingLineFraction(scrollViewer)) is { } fraction)
+            {
+                _scrollRail.ThumbFraction = fraction;
+            }
         }
 
-        // While the thumb is held the header names where it points (ShowDragReference), not what is on screen.
-        if (_suppressReaderProgressSync || _isDraggingProgressBar) return;
+        // While the chapter thumb is held the header names where it points (ShowDragReference), not what is on screen.
+        // The plain thumb scrolls the text as it goes, so there the screen is the truth.
+        if (_suppressReaderProgressSync || (_isDraggingProgressBar && !plain)) return;
 
         if (topParagraph == null) return;
 
@@ -1520,6 +1534,12 @@ public partial class MainView : UserControl
     // reads a "reading line" whose height on screen equals its height on the track: top of the screen at the start of
     // the book, bottom of the screen at the end. So the thumb reaches both ends, and it crosses a chapter's rail line
     // exactly when the number it shows changes.
+
+    private static double ScrolledFraction(ScrollViewer scrollViewer)
+    {
+        var scrollable = scrollViewer.Extent.Height - scrollViewer.Viewport.Height;
+        return scrollable > 0 ? Math.Clamp(scrollViewer.Offset.Y / scrollable, 0, 1) : 0;
+    }
 
     private double? ReadingLineFraction(ScrollViewer scrollViewer)
     {
@@ -1612,6 +1632,14 @@ public partial class MainView : UserControl
         if (_paragraphList == null || _paragraphs.Count == 0) return;
         fraction = Math.Clamp(fraction, 0, 1);
 
+        if (IsInfiniteScrollDisabled)
+        {
+            if (_paragraphScrollViewer is not { } sv) return;
+            var scrollable = Math.Max(0, sv.Extent.Height - sv.Viewport.Height);
+            sv.Offset = new Vector(sv.Offset.X, fraction * scrollable);
+            return;
+        }
+
         if (_isDraggingProgressBar && _paragraphScrollViewer != null && _virtualHeights.Length > 0)
         {
             FollowThumb(fraction);
@@ -1701,11 +1729,19 @@ public partial class MainView : UserControl
         _thumbRestTimer.Start();
     }
 
+    private void BeginRailPress(Point point)
+    {
+        var thumb = _scrollRail!.ThumbRect;
+        _isPressedOnTrack = true;
+        _dragStartY = point.Y;
+        // Grabbed by the thumb, it moves with the pointer; pressed on the track, it comes to the pointer.
+        _railGrabOffset = point.Y >= thumb.Top && point.Y <= thumb.Bottom ? point.Y - thumb.Center.Y : 0;
+    }
+
     private void OnProgressTrackPointerPressed(object? sender, PointerPressedEventArgs e)
     {
         if (_scrollRail == null) return;
-        _isPressedOnTrack = true;
-        _dragStartY = e.GetPosition(_scrollRail).Y;
+        BeginRailPress(e.GetPosition(_scrollRail));
         e.Pointer.Capture(_scrollRail);
         // Keep the scrollbar visible while interaction is in progress.
         ShowScrollRail();
@@ -1730,8 +1766,9 @@ public partial class MainView : UserControl
             ShowScrollRail(withMarks: true);
         }
 
-        _lastDragFraction = _scrollRail.FractionAt(y);
-        ArmThumbRest(y);
+        _lastDragFraction = _scrollRail.FractionAt(y - _railGrabOffset);
+        // The plain scrollbar moves over text that is already built, so there is nothing to load when it rests.
+        if (!IsInfiniteScrollDisabled) ArmThumbRest(y);
         ScrollToFraction(_lastDragFraction);
         // Move the thumb immediately; content catches up when it rests or is released.
         _scrollRail.ThumbFraction = _lastDragFraction;
@@ -1843,7 +1880,9 @@ public partial class MainView : UserControl
         if (_scrollRail == null) return;
 
         var now = Environment.TickCount64;
-        if (_isPressedOnTrack || _isDraggingProgressBar || (PlatformHelper.IsDesktop && _scrollRail.IsPointerOver))
+        // A touch press hands the capture from the rail to the ink grid, which clears _isPressedOnTrack.
+        if (_isPressedOnTrack || _isDraggingProgressBar || _isTouchPanningScrollbar ||
+            (PlatformHelper.IsDesktop && _scrollRail.IsPointerOver))
             _railLastUsedTicks = now;
 
         var remaining = _railLastUsedTicks + RailIdleMs - now;
@@ -3787,6 +3826,8 @@ public partial class MainView : UserControl
             : _windowStart + 1;
         ReinitializeWindow();
         EnsureChapterInWindow(currentChapter);
+        // The rail changes kind even if the new window leaves the scroll offset where it was.
+        Dispatcher.UIThread.Post(RefreshReaderProgress, DispatcherPriority.Background);
     }
 
     private async void OnSyncAuthButtonClick(object? sender, RoutedEventArgs e)
@@ -3963,11 +4004,14 @@ public partial class MainView : UserControl
             {
                 MarginLog("ACTIVATE scrollbar drag");
                 _isTouchPanningScrollbar = true;
-                _isPressedOnTrack = true;
-                _dragStartY = railPt.Y;
+                BeginRailPress(railPt);
                 ShowScrollRail();
                 _touchVelocity.Reset();
                 e.Pointer.Capture(_inkAreaGrid);
+                // The floating chapter bar paints over the rail's foot.
+                var barTop = this.FindControl<Control>("FloatingToolbar")?.TranslatePoint(default, _scrollRail)?.Y;
+                _scrollRail.HeldBottomInset = barTop is { } y ? Math.Max(0, _scrollRail.Bounds.Height - y + 4) : 0;
+                _scrollRail.IsHeld = true;
                 e.Handled = true;
                 return;
             }
@@ -4181,6 +4225,26 @@ public partial class MainView : UserControl
         e.Handled = true;
     }
 
+    // A cancelled touch takes the capture away with no release.
+    private void OnMarginTouchCaptureLost(object? sender, PointerCaptureLostEventArgs e)
+    {
+        if (!_isTouchPanningScrollbar) return;
+        _downTouchIds.Remove(e.Pointer.Id);
+        EndTouchRailDrag();
+    }
+
+    private void EndTouchRailDrag()
+    {
+        var wasDragging = _isDraggingProgressBar;
+        _isTouchPanningScrollbar = false;
+        _isPressedOnTrack = false;
+        _isDraggingProgressBar = false;
+        if (_scrollRail != null) _scrollRail.IsHeld = false;
+        ShowScrollRail();
+        // Flag cleared first so ScrollToFraction takes the loading path.
+        if (wasDragging) ReleaseThumb();
+    }
+
     private void OnMarginTouchReleased(object? sender, PointerReleasedEventArgs e)
     {
         _downTouchIds.Remove(e.Pointer.Id);
@@ -4196,13 +4260,8 @@ public partial class MainView : UserControl
 
         if (_isTouchPanningScrollbar)
         {
-            _isTouchPanningScrollbar = false;
-            _isPressedOnTrack = false;
-            _isDraggingProgressBar = false;
+            EndTouchRailDrag();
             e.Pointer.Capture(null);
-            ShowScrollRail();
-            // Flag cleared first so ScrollToFraction takes the loading path.
-            ReleaseThumb();
             return;
         }
 

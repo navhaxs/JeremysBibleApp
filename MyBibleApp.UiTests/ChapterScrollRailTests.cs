@@ -163,17 +163,268 @@ public class ChapterScrollRailTests
         });
     }
 
+    private static double ScrollableHeight(Reader reader) =>
+        reader.Scroll.Extent.Height - reader.Scroll.Viewport.Height;
+
+    /// <summary>Shows the rail the way it happens with no track to hover: the text moves.</summary>
+    private static void RevealByScrolling(Reader reader)
+    {
+        reader.Scroll.Offset += new Vector(0, 40);
+        reader.SettleScroll();
+        Assert.True(reader.Rail.IsRevealed);
+    }
+
+    private static void TouchDrag(Reader reader, Point from, double dy)
+    {
+        var finger = reader.Window.TouchBegin(from);
+        for (var step = 1; step <= 10; step++)
+            reader.Window.TouchMove(finger, from + new Vector(0, dy * step / 10));
+        reader.Window.TouchEnd(finger, from + new Vector(0, dy));
+        reader.SettleScroll();
+    }
+
     [Fact]
-    public async Task With_One_Chapter_Loaded_The_Thumb_Stays_On_That_Chapter()
+    public async Task Tapping_The_Thumb_Without_Dragging_Moves_Nothing()
     {
         await HeadlessSession.RunAsync(async () =>
         {
-            var reader = Open("Psalms", 74, infiniteScroll: false);
-            Assert.Equal(74, reader.Rail.ThumbChapter);
+            var reader = Open("Psalms", 74);
+            RevealByScrolling(reader);
+            var thumb = reader.Rail.ThumbRect;
+            var at = reader.InWindow(thumb.Left + 4, thumb.Center.Y);
+            var offset = reader.Scroll.Offset.Y;
 
-            reader.Scroll.Offset = new Vector(0, reader.Scroll.Extent.Height);
+            var finger = reader.Window.TouchBegin(at);
+            reader.Window.TouchEnd(finger, at);
             reader.SettleScroll();
+
             Assert.Equal(74, reader.Rail.ThumbChapter);
+            Assert.Equal(offset, reader.Scroll.Offset.Y);
+        });
+    }
+
+    [Fact]
+    public async Task A_Finger_Resting_On_The_Thumb_Keeps_It_Showing()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            var reader = Open("Psalms", 74);
+            RevealByScrolling(reader);
+            var thumb = reader.Rail.ThumbRect;
+            var at = reader.InWindow(thumb.Left + 4, thumb.Center.Y);
+
+            var finger = reader.Window.TouchBegin(at);
+            var deadline = DateTime.UtcNow.AddSeconds(2.5);
+            UiTestHelpers.WaitUntil(() => DateTime.UtcNow >= deadline);
+            var revealed = reader.Rail.IsRevealed;
+            reader.Window.TouchEnd(finger, at);
+
+            Assert.True(revealed, "must not fade under the finger");
+        });
+    }
+
+    private static Point OnThumb(Reader reader)
+    {
+        var thumb = reader.Rail.ThumbRect;
+        return reader.InWindow(thumb.Left + 4, thumb.Center.Y);
+    }
+
+    private static void WaitForHeldSize(Reader reader, double progress) =>
+        Assert.True(UiTestHelpers.WaitUntil(() =>
+        {
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            return reader.Rail.HeldProgress.Equals(progress);
+        }, 5000), $"thumb stuck at {reader.Rail.HeldProgress}");
+
+    private static void AssertGrownClearOfTheFinger(ChapterScrollRail rail)
+    {
+        var (small, big) = (rail.ThumbRect, rail.DrawnThumbRect);
+        Assert.True(big.Width >= 96, $"width {big.Width}");
+        Assert.True(big.Height >= 52, $"height {big.Height}");
+        Assert.Equal(small.Right, big.Right, 3);
+        Assert.InRange(big.Top, -0.001, rail.Bounds.Height - big.Height + 0.001);
+    }
+
+    [Fact]
+    public async Task A_Finger_On_The_Thumb_Grows_It_Smoothly_And_Lifting_Shrinks_It()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            var reader = Open("Psalms", 74);
+            RevealByScrolling(reader);
+            var rail = reader.Rail;
+            var small = rail.ThumbRect;
+            var at = OnThumb(reader);
+            Assert.Equal(small, rail.DrawnThumbRect);
+
+            var finger = reader.Window.TouchBegin(at);
+            Assert.True(rail.HeldProgress < 1, "should grow over time, not jump");
+            WaitForHeldSize(reader, 1);
+
+            AssertGrownClearOfTheFinger(rail);
+            Assert.Equal(small.Center.Y, rail.DrawnThumbRect.Center.Y, 3);
+            Assert.Equal(small, rail.ThumbRect); // drag maths is unchanged
+            reader.Window.Screenshot("chapter-rail-held");
+
+            reader.Window.TouchEnd(finger, at);
+            Assert.True(rail.HeldProgress > 0, "should shrink over time, not jump");
+            WaitForHeldSize(reader, 0);
+            Assert.Equal(rail.ThumbRect, rail.DrawnThumbRect);
+        });
+    }
+
+    [Fact]
+    public async Task The_Held_Thumb_Stays_Big_While_Dragged_And_On_Screen_At_Both_Ends()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            var reader = Open("Psalms", 1);
+            RevealByScrolling(reader);
+            var rail = reader.Rail;
+            var at = OnThumb(reader);
+
+            var finger = reader.Window.TouchBegin(at);
+            WaitForHeldSize(reader, 1);
+            AssertGrownClearOfTheFinger(rail);
+            reader.Window.Screenshot("chapter-rail-held-top");
+
+            var end = new Point(at.X, reader.InWindow(0, rail.Bounds.Height).Y);
+            for (var step = 1; step <= 10; step++)
+                reader.Window.TouchMove(finger, at + (end - at) * step / 10);
+            reader.SettleScroll();
+            Assert.Equal(150, rail.ThumbChapter);
+            Assert.Equal(1, rail.HeldProgress);
+            AssertGrownClearOfTheFinger(rail);
+            // The floating chapter bar paints over the rail, so the big thumb has to stop above it.
+            var bar = reader.Main.FindByName<Control>("FloatingToolbar")!.RectIn(reader.Window);
+            var big = rail.DrawnThumbRect.Translate(rail.RectIn(reader.Window).Position);
+            Assert.False(big.Intersects(bar), $"thumb {big} is under the bar {bar}");
+            reader.Window.Screenshot("chapter-rail-held-bottom");
+
+            reader.Window.TouchEnd(finger, end);
+            WaitForHeldSize(reader, 0);
+        });
+    }
+
+    [Fact]
+    public async Task Losing_The_Touch_Shrinks_The_Thumb()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            var reader = Open("Psalms", 74);
+            RevealByScrolling(reader);
+            IPointer? pointer = null;
+            reader.Window.AddHandler(InputElement.PointerPressedEvent, (_, e) => pointer = e.Pointer,
+                handledEventsToo: true);
+
+            reader.Window.TouchBegin(OnThumb(reader));
+            WaitForHeldSize(reader, 1);
+            pointer!.Capture(null); // what a cancelled touch does: capture goes, no release follows
+
+            WaitForHeldSize(reader, 0);
+            reader.LeaveRail();
+            reader.WaitForFade();
+        });
+    }
+
+    [Fact]
+    public async Task A_Mouse_Drag_Does_Not_Grow_The_Thumb()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            var reader = Open("Psalms", 1);
+            reader.Drag(0.5, () =>
+            {
+                reader.SettleScroll();
+                Assert.Equal(0, reader.Rail.HeldProgress);
+                Assert.Equal(reader.Rail.ThumbRect, reader.Rail.DrawnThumbRect);
+            });
+        });
+    }
+
+    [Fact]
+    public async Task Where_The_Track_Takes_No_Input_A_Finger_On_It_Scrolls_The_Text()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            var reader = Open("Psalms", 74);
+            var rail = reader.Rail;
+            rail.TrackTakesInput = false; // as on a phone
+            RevealByScrolling(reader);
+
+            var thumb = rail.ThumbRect;
+            var trackX = rail.Bounds.Width - ChapterScrollRail.TrackWidth / 2;
+            var awayFromThumb = thumb.Center.Y > rail.Bounds.Height / 2 ? 200 : rail.Bounds.Height - 200;
+            Assert.NotSame(rail, reader.Window.InputHitTest(reader.InWindow(trackX, awayFromThumb)));
+            Assert.Same(rail, reader.Window.InputHitTest(reader.InWindow(thumb.Left + 4, thumb.Center.Y)));
+
+            var offset = reader.Scroll.Offset.Y;
+            TouchDrag(reader, reader.InWindow(trackX, awayFromThumb), -100);
+
+            // A pan takes the text with the finger (a thumb drag upwards would go back through the book).
+            // How far the coast then carries it depends on timing.
+            Assert.True(reader.Scroll.Offset.Y > offset + 50, "the finger should have panned the text");
+            Assert.InRange(rail.ThumbChapter, 74, 76);
+        });
+    }
+
+    [Fact]
+    public async Task With_One_Chapter_Loaded_It_Is_A_Plain_Scrollbar_Over_That_Chapter()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            var reader = Open("Psalms", 119, infiniteScroll: false);
+            try
+            {
+                var rail = reader.Rail;
+                reader.HoverTrack();
+                Assert.True(rail.IsPlain);
+
+                // Sized like any scrollbar thumb: the share of the content that is on screen.
+                var share = reader.Scroll.Viewport.Height / reader.Scroll.Extent.Height;
+                Assert.InRange(rail.ThumbRect.Height, 40, Math.Max(40, share * rail.Bounds.Height) + 1);
+                Assert.InRange(rail.ThumbRect.Width, 4, 8);
+                Assert.InRange(rail.ThumbFraction, 0, 0.01);
+                reader.Window.Screenshot("plain-scrollbar-top");
+
+                reader.Drag(0.5);
+                Assert.InRange(rail.ThumbFraction, 0.49, 0.51);
+                Assert.InRange(reader.Scroll.Offset.Y / ScrollableHeight(reader), 0.49, 0.51);
+                reader.Window.Screenshot("plain-scrollbar-middle");
+
+                reader.Drag(1);
+                Assert.InRange(reader.Scroll.Offset.Y, ScrollableHeight(reader) - 2, ScrollableHeight(reader) + 2);
+                var header = (TextBlock)reader.Window.FindByName<Button>("HeaderLookupButton")!.Content!;
+                Assert.StartsWith("Psalms 119:", header.Text);
+                Assert.NotEqual("Psalms 119:1", header.Text);
+            }
+            finally
+            {
+                ((ScriptureViewModel)reader.Main.DataContext!).AppVM.IsInfiniteScrollEnabled = true;
+            }
+
+            reader.SettleScroll();
+            Assert.False(reader.Rail.IsPlain, "infinity scroll back on restores the chapter rail");
+            Assert.Equal(119, reader.Rail.ThumbChapter);
+        });
+    }
+
+    [Fact]
+    public async Task A_Chapter_That_Fits_The_Screen_Has_No_Plain_Thumb()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            var reader = Open("Psalms", 117, infiniteScroll: false);
+            try
+            {
+                reader.HoverTrack();
+                Assert.Equal(0, reader.Rail.ThumbRect.Height);
+                reader.Window.Screenshot("plain-scrollbar-short-chapter");
+            }
+            finally
+            {
+                ((ScriptureViewModel)reader.Main.DataContext!).AppVM.IsInfiniteScrollEnabled = true;
+            }
         });
     }
 

@@ -13,8 +13,10 @@ namespace MyBibleApp.Controls;
 /// The reader's scrollbar, floating over the text: a thumb that shows the current chapter number and, while the user
 /// is dragging or panning fast, a line per chapter with as many numbers as fit, on a curtain that fades out towards
 /// the text. All of it fades in and out as one (<see cref="IsRevealed"/>).
-/// The control is much wider than what takes input: only the track (an unpainted strip at the right edge) and the
-/// thumb are hit-testable, so text and footnote chips under the rest stay tappable.
+/// With one chapter loaded at a time there are no chapters to move between, so it is a plain scrollbar instead
+/// (<see cref="IsPlain"/>).
+/// The control is much wider than what takes input: only the thumb and, with <see cref="TrackTakesInput"/>, the track
+/// (an unpainted strip at the right edge) are hit-testable, so text and footnote chips under the rest stay tappable.
 /// </summary>
 public sealed class ChapterScrollRail : Control, ICustomHitTest
 {
@@ -23,8 +25,22 @@ public sealed class ChapterScrollRail : Control, ICustomHitTest
     private const double ThumbMinWidth = 40;
     private const double ThumbTip = 11;
     private const double ThumbRightGap = 3;
+    private const double ThumbRadius = 8;
+    private const double ThumbTextSize = 14;
+    // Under a finger the thumb grows leftwards, past the control's own width, and its number moves to the far end,
+    // where the finger (resting by the screen edge) does not cover it.
+    private const double HeldThumbWidth = 100;
+    private const double HeldThumbHeight = 56;
+    private const double HeldThumbTip = 18;
+    private const double HeldThumbRadius = 14;
+    private const double HeldThumbTextSize = 26;
+    private const double HeldNumberSlot = 50;
     // Positions run between these insets so the thumb is fully visible at both ends.
     private const double EndInset = ThumbHeight / 2;
+    private const double PlainThumbWidth = 6;
+    private const double PlainThumbMinHeight = 40;
+    // The plain thumb is too thin to grab with a finger, so it takes input over this much of the edge.
+    private const double PlainThumbHitWidth = 24;
 
     public static readonly StyledProperty<double> ThumbFractionProperty =
         AvaloniaProperty.Register<ChapterScrollRail, double>(nameof(ThumbFraction));
@@ -44,18 +60,32 @@ public sealed class ChapterScrollRail : Control, ICustomHitTest
     public static readonly StyledProperty<IBrush?> CurtainBrushProperty =
         AvaloniaProperty.Register<ChapterScrollRail, IBrush?>(nameof(CurtainBrush));
 
+    public static readonly StyledProperty<double> HeldProgressProperty =
+        AvaloniaProperty.Register<ChapterScrollRail, double>(nameof(HeldProgress));
+
     private IReadOnlyList<ChapterRailLayout.Chapter> _chapters = [];
     private IReadOnlyList<ChapterRailLayout.Mark>? _marks;
 
     private bool _isRevealed;
+    private bool _isPlain;
+    private double _viewportShare = 1;
 
     public ChapterScrollRail() => Opacity = 0;
 
     static ChapterScrollRail()
     {
         AffectsRender<ChapterScrollRail>(ThumbFractionProperty, ShowMarksProperty, ThumbBrushProperty,
-            ThumbTextBrushProperty, MarkBrushProperty, CurtainBrushProperty);
+            ThumbTextBrushProperty, MarkBrushProperty, CurtainBrushProperty, HeldProgressProperty);
     }
+
+    /// <summary>Set while a finger is on the thumb, which grows so the chapter number shows past it.</summary>
+    public bool IsHeld
+    {
+        set => SetValue(HeldProgressProperty, value ? 1 : 0);
+    }
+
+    /// <summary>How far the thumb has grown, 0..1. Animated by a transition on the control.</summary>
+    public double HeldProgress => GetValue(HeldProgressProperty);
 
     /// <summary>Position through the book, 0..1.</summary>
     public double ThumbFraction
@@ -109,19 +139,81 @@ public sealed class ChapterScrollRail : Control, ICustomHitTest
         set => SetValue(CurtainBrushProperty, value);
     }
 
-    public int ThumbChapter => ChapterRailLayout.ChapterAt(_chapters, ThumbFraction);
+    /// <summary>
+    /// False where fingers are the pointer: a palm or a thumb on the edge must scroll the text, not the book.
+    /// </summary>
+    public bool TrackTakesInput { get; set; } = true;
+
+    /// <summary>A proportional thumb over the loaded content, with no chapter number or lines.</summary>
+    public bool IsPlain
+    {
+        get => _isPlain;
+        set
+        {
+            if (_isPlain == value) return;
+            _isPlain = value;
+            InvalidateVisual();
+        }
+    }
+
+    /// <summary>Viewport height as a share of the content's, which sizes the plain thumb. 1 or more hides it.</summary>
+    public double ViewportShare
+    {
+        get => _viewportShare;
+        set
+        {
+            if (_viewportShare.Equals(value)) return;
+            _viewportShare = value;
+            if (IsPlain) InvalidateVisual();
+        }
+    }
+
+    public int ThumbChapter =>ChapterRailLayout.ChapterAt(_chapters, ThumbFraction);
 
     public Rect ThumbRect
     {
         get
         {
-            var width = Math.Max(ThumbMinWidth, ThumbText().Width + 10 + ThumbTip + 3);
-            var centre = EndInset + Math.Clamp(ThumbFraction, 0, 1) * Travel;
-            return new Rect(Bounds.Width - ThumbRightGap - width, centre - ThumbHeight / 2, width, ThumbHeight);
+            var width = IsPlain ? PlainThumbWidth : Math.Max(ThumbMinWidth, ThumbText().Width + 10 + ThumbTip + 3);
+            var centre = Inset + Math.Clamp(ThumbFraction, 0, 1) * Travel;
+            var height = CurrentThumbHeight;
+            return new Rect(Bounds.Width - ThumbRightGap - width, centre - height / 2, width, height);
         }
     }
 
-    private double Travel => Math.Max(1, Bounds.Height - 2 * EndInset);
+    /// <summary>Height at the foot of the rail that something else paints over; the held thumb stops above it.</summary>
+    public double HeldBottomInset { get; set; }
+
+    /// <summary>
+    /// The thumb as painted: <see cref="ThumbRect"/>, grown while held and then kept in view at the ends of the rail.
+    /// Dragging keeps working from <see cref="ThumbRect"/>.
+    /// </summary>
+    public Rect DrawnThumbRect
+    {
+        get
+        {
+            var thumb = ThumbRect;
+            if (IsPlain || HeldProgress <= 0) return thumb;
+
+            var width = Grown(thumb.Width, HeldThumbWidth);
+            var height = Grown(thumb.Height, HeldThumbHeight);
+            var bottom = Bounds.Height - Grown(0, HeldBottomInset);
+            var top = Math.Max(0, Math.Min(thumb.Center.Y - height / 2, bottom - height));
+            return new Rect(thumb.Right - width, top, width, height);
+        }
+    }
+
+    private double Grown(double normal, double held) => normal + (held - normal) * HeldProgress;
+
+    private double CurrentThumbHeight =>
+        !IsPlain ? ThumbHeight
+        : ViewportShare >= 1 ? 0
+        : Math.Min(Bounds.Height, Math.Max(PlainThumbMinHeight, ViewportShare * Bounds.Height));
+
+    // Where the thumb's centre sits at the start of its travel.
+    private double Inset => IsPlain ? CurrentThumbHeight / 2 : EndInset;
+
+    private double Travel => Math.Max(1, Bounds.Height - 2 * Inset);
 
     public void SetChapters(IReadOnlyList<ChapterRailLayout.Chapter> chapters)
     {
@@ -131,14 +223,24 @@ public sealed class ChapterScrollRail : Control, ICustomHitTest
         InvalidateVisual();
     }
 
-    /// <summary>The book fraction under a pointer at height <paramref name="y"/>.</summary>
-    public double FractionAt(double y) => Math.Clamp((y - EndInset) / Travel, 0, 1);
+    /// <summary>The fraction that puts the thumb's centre at height <paramref name="y"/>.</summary>
+    public double FractionAt(double y) => Math.Clamp((y - Inset) / Travel, 0, 1);
 
     public bool HitTest(Point point)
     {
         var onTrack = point.X >= Bounds.Width - TrackWidth && point.X <= Bounds.Width &&
                       point.Y >= 0 && point.Y <= Bounds.Height;
-        return onTrack || (IsRevealed && ThumbRect.Contains(point));
+        return (TrackTakesInput && onTrack) || (IsRevealed && ThumbHitRect.Contains(point));
+    }
+
+    private Rect ThumbHitRect
+    {
+        get
+        {
+            var thumb = ThumbRect;
+            if (!IsPlain || thumb.Height <= 0) return thumb;
+            return new Rect(Bounds.Width - PlainThumbHitWidth, thumb.Top, PlainThumbHitWidth, thumb.Height);
+        }
     }
 
     protected override void OnSizeChanged(SizeChangedEventArgs e)
@@ -152,13 +254,20 @@ public sealed class ChapterScrollRail : Control, ICustomHitTest
         if (Bounds.Height <= 0) return;
 
         var thumb = ThumbRect;
+        if (IsPlain)
+        {
+            if (thumb.Height > 0 && MarkBrush is { } grey)
+                context.DrawRectangle(grey, null, thumb, PlainThumbWidth / 2, PlainThumbWidth / 2);
+            return;
+        }
+
         if (ShowMarks)
         {
             DrawCurtain(context);
             DrawMarks(context);
         }
 
-        DrawThumb(context, thumb);
+        DrawThumb(context, DrawnThumbRect);
     }
 
     // Clear on the text side, nearly solid where the numbers and lines sit.
@@ -171,7 +280,7 @@ public sealed class ChapterScrollRail : Control, ICustomHitTest
         {
             StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
             EndPoint = new RelativePoint(1, 0, RelativeUnit.Relative),
-            GradientStops = { Stop(0, 0), Stop(0xD9, 0.45), Stop(0xF2, 1) },
+            GradientStops = { Stop(0, 0), Stop(0xD9, 0.85), Stop(0xF2, 1) },
         };
         context.FillRectangle(fade, new Rect(Bounds.Size));
     }
@@ -198,14 +307,15 @@ public sealed class ChapterScrollRail : Control, ICustomHitTest
     // A pill with a point on its right, the point resting on the track.
     private void DrawThumb(DrawingContext context, Rect r)
     {
-        const double radius = 8;
+        var radius = Grown(ThumbRadius, HeldThumbRadius);
+        var tip = Grown(ThumbTip, HeldThumbTip);
         var shape = new StreamGeometry();
         using (var g = shape.Open())
         {
             g.BeginFigure(new Point(r.Left + radius, r.Top), true);
-            g.LineTo(new Point(r.Right - ThumbTip, r.Top));
+            g.LineTo(new Point(r.Right - tip, r.Top));
             g.LineTo(new Point(r.Right, r.Center.Y));
-            g.LineTo(new Point(r.Right - ThumbTip, r.Bottom));
+            g.LineTo(new Point(r.Right - tip, r.Bottom));
             g.LineTo(new Point(r.Left + radius, r.Bottom));
             g.ArcTo(new Point(r.Left, r.Bottom - radius), new Size(radius, radius), 0, false, SweepDirection.Clockwise);
             g.LineTo(new Point(r.Left, r.Top + radius));
@@ -215,11 +325,13 @@ public sealed class ChapterScrollRail : Control, ICustomHitTest
 
         context.DrawGeometry(ThumbBrush, null, shape);
 
-        var text = ThumbText();
-        context.DrawText(text, new Point(r.Left + (r.Width - ThumbTip - text.Width) / 2 + 2, r.Center.Y - text.Height / 2));
+        var text = ThumbText(Grown(ThumbTextSize, HeldThumbTextSize));
+        var centre = Grown((r.Width - tip) / 2 + 2, HeldNumberSlot / 2);
+        context.DrawText(text, new Point(r.Left + centre - text.Width / 2, r.Center.Y - text.Height / 2));
     }
 
-    private FormattedText ThumbText() => Text(ThumbChapter, 14, FontWeight.SemiBold, ThumbTextBrush ?? Brushes.White);
+    private FormattedText ThumbText(double size = ThumbTextSize) =>
+        Text(ThumbChapter, size, FontWeight.SemiBold, ThumbTextBrush ?? Brushes.White);
 
     private static FormattedText Text(int number, double size, FontWeight weight, IBrush brush) =>
         new(number > 0 ? number.ToString(CultureInfo.CurrentCulture) : "", CultureInfo.CurrentCulture,

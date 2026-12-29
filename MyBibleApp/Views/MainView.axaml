@@ -941,6 +941,10 @@
                 <controls:ChapterScrollRail.Transitions>
                     <Transitions>
                         <DoubleTransition Duration="0:0:0.25" Property="Opacity" />
+                        <DoubleTransition
+                            Duration="0:0:0.15"
+                            Easing="CubicEaseOut"
+                            Property="HeldProgress" />
                     </Transitions>
                 </controls:ChapterScrollRail.Transitions>
             </controls:ChapterScrollRail>
