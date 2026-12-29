@@ -40,6 +40,7 @@ public partial class MainView : UserControl
     private ToggleButton? _annotationToggle;
     private Button? _appMenuButton;
     private StackPanel? _themeSwatchPanel;
+    private WrapPanel? _readingFontPanel;
     private ToggleButton? _splitViewToggle;
     private Button? _headerLookupButton;
     private bool _suppressSplitEvent;
@@ -433,6 +434,7 @@ public partial class MainView : UserControl
         _annotationToggle = this.FindControl<ToggleButton>("AnnotationToggle");
         _appMenuButton    = this.FindControl<Button>("AppMenuButton");
         _themeSwatchPanel  = this.FindControl<StackPanel>("ThemeSwatchPanel");
+        _readingFontPanel = this.FindControl<WrapPanel>("ReadingFontPanel");
         _splitViewToggle  = this.FindControl<ToggleButton>("SplitViewToggle");
         _headerLookupButton = this.FindControl<Button>("HeaderLookupButton");
         this.SizeChanged += (_, args) =>
@@ -446,8 +448,13 @@ public partial class MainView : UserControl
         // Re-sync the checked translation RadioButton every time the Settings flyout opens —
         // by then its content (including the ItemsControl-generated per-translation radios)
         // is guaranteed to be realized in the visual tree. See UpdateTranslationRadioSelection.
+        // The font outline too: a saved font loads before this view has a tab to hear about it from.
         if (_appMenuButton?.Flyout is Flyout appMenuFlyout)
-            appMenuFlyout.Opened += (_, _) => UpdateTranslationRadioSelection();
+            appMenuFlyout.Opened += (_, _) =>
+            {
+                UpdateTranslationRadioSelection();
+                UpdateReadingFontSelection();
+            };
 
         if (_isSecondaryPane)
         {
@@ -552,8 +559,9 @@ public partial class MainView : UserControl
         // Set initial active colour swatch (amber).
         SetActiveColorSwatch(_colorAmber);
 
-        // Build theme swatch buttons.
+        // Build theme swatch and reading font buttons.
         BuildThemeSwatches();
+        BuildReadingFontButtons();
 
         if (DataContext is MyBibleApp.ViewModels.ScriptureViewModel vm)
         {
@@ -3546,6 +3554,8 @@ public partial class MainView : UserControl
 
     // ── Theme swatches ──────────────────────────────────────────────────────
 
+    private static readonly Color SelectedOutlineColor = Color.Parse("#0078D7");
+
     private void BuildThemeSwatches()
     {
         if (_themeSwatchPanel == null) return;
@@ -3566,7 +3576,7 @@ public partial class MainView : UserControl
                 Background = new SolidColorBrush(theme.SwatchColor),
                 BorderThickness = new Thickness(theme.SwatchColor == Colors.White ? 1 : 2),
                 BorderBrush = theme.Id == currentId
-                    ? new SolidColorBrush(Color.Parse("#0078D7"))
+                    ? new SolidColorBrush(SelectedOutlineColor)
                     : new SolidColorBrush(Color.Parse(
                         theme.SwatchColor == Colors.White ? "#CCCCCC" : "#00000000")),
             };
@@ -3615,9 +3625,53 @@ public partial class MainView : UserControl
             var isActive = (b.Tag as string) == themeId;
             var t = Models.AppTheme.GetById(b.Tag as string);
             b.BorderBrush = new SolidColorBrush(isActive
-                ? Color.Parse("#0078D7")
+                ? SelectedOutlineColor
                 : Color.Parse(t.SwatchColor == Colors.White ? "#CCCCCC" : "#00000000"));
         }
+    }
+
+    // ── Reading font buttons ─────────────────────────────────────────────────
+
+    private void BuildReadingFontButtons()
+    {
+        if (_readingFontPanel == null) return;
+        _readingFontPanel.Children.Clear();
+
+        foreach (var font in ReadingFont.All)
+        {
+            var btn = new Button
+            {
+                Content = font.Label,
+                FontFamily = font.Family,
+                FontSize = 15,
+                Tag = font.Id,
+                Height = 36, // the faces have different line heights
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Padding = new Thickness(4, 0),
+                BorderThickness = new Thickness(2),
+            };
+            btn.Click += OnReadingFontClick;
+            _readingFontPanel.Children.Add(btn);
+        }
+    }
+
+    private void OnReadingFontClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string fontId } && DataContext is ScriptureViewModel vm)
+            vm.AppVM.SelectedReadingFontId = fontId;
+    }
+
+    // Outlines the reader's choice, which a journal's own font does not change.
+    private void UpdateReadingFontSelection()
+    {
+        if (_readingFontPanel == null) return;
+        var selected = (DataContext as ScriptureViewModel)?.AppVM.SelectedReadingFont.Id ?? ReadingFont.Default.Id;
+        foreach (var button in _readingFontPanel.Children.OfType<Button>())
+            button.BorderBrush = (button.Tag as string) == selected
+                ? new SolidColorBrush(SelectedOutlineColor)
+                : Brushes.Transparent;
     }
 
     /// <summary>
@@ -3815,7 +3869,10 @@ public partial class MainView : UserControl
         if (e.PropertyName == nameof(AppViewModel.IsInfiniteScrollEnabled))
             ApplyInfiniteScrollModeChanged();
         if (e.PropertyName == nameof(AppViewModel.SelectedReadingFont))
+        {
+            UpdateReadingFontSelection();
             OnReadingFontChanged();
+        }
     }
 
     // The reader's own choice of font. A journal keeps the font it was drawn in.
