@@ -143,8 +143,8 @@ public static partial class ParagraphLayouter
             }
         }
 
-        var height = top + Math.Max(bottom - top, paragraph.Footnotes.Count * FootnotePitch) + setting.Below;
-        return new ParagraphLayout(lines, number, rules, LinksIn(paragraph, lines), height);
+        bottom = Math.Max(bottom, top + paragraph.Footnotes.Count * FootnotePitch);
+        return new ParagraphLayout(lines, number, rules, LinksIn(paragraph, lines), bottom + setting.Below, bottom);
     }
 
     private static double Baseline(PlacedLine line) => line.Origin.Y + line.Line.Baseline;
