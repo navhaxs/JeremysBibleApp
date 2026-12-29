@@ -9,18 +9,19 @@
   can always be installed over whatever is there (a GitHub Actions build uses its run number as versionCode, which
   keeps rising, and Android refuses to install a lower code over a higher one). Without a phone connected, pass
   -VersionCode explicitly.
+  -DisplayVersion defaults to the latest semver release tag (v0.2.0 gives 0.2.0).
   Always does a clean rebuild (an incremental build can reuse a stale manifest/signature).
   Output: the signed APK path, its versionCode/versionName and its signer fingerprint.
 
 .EXAMPLE
   scripts\build-android.ps1
-  scripts\build-android.ps1 -VersionCode 12 -DisplayVersion 0.1b
+  scripts\build-android.ps1 -VersionCode 12 -DisplayVersion 0.2.1
 #>
 param(
     [string]$Keystore = (Join-Path $PSScriptRoot '..\release.keystore'),
     [string]$Alias = 'mybibleapp',
     [int]$VersionCode = 0,
-    [string]$DisplayVersion = '0.1a',
+    [string]$DisplayVersion = '',
     [string]$SdkDir = 'C:\Android\Sdk',
     [string]$Jdk = 'C:\Program Files\Microsoft\jdk-21.0.13.103-hotspot'
 )
@@ -28,6 +29,10 @@ param(
 $ErrorActionPreference = 'Stop'
 $repo = Resolve-Path (Join-Path $PSScriptRoot '..')
 $Keystore = (Resolve-Path $Keystore).Path
+if (-not $DisplayVersion) {
+    $tag = git -C $repo describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' 2>$null
+    $DisplayVersion = if ($tag) { $tag.Substring(1) } else { '0.0.0-dev' }
+}
 $dotnet = Join-Path $env:USERPROFILE '.dotnet\dotnet.exe'
 if (-not (Test-Path $dotnet)) { $dotnet = 'dotnet' }
 

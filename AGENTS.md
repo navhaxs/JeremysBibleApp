@@ -34,6 +34,10 @@
 - The reader scrollbar is `Controls/ChapterScrollRail.cs` (track, chapter-number thumb, chapter lines/numbers while dragging or panning fast; all of it fades out together when idle, see `ShowScrollRail`; hit-testable only on track and, while showing, thumb). Which numbers fit is `Helpers/ChapterRailLayout.cs`. Positions are paragraph-index fractions, read from a "reading line" that slides from screen top (start of book) to bottom (end): see `MainView.ReadingLineFraction`.
 - A jump (verse picker, rail release, tab restore) builds only the whole chapters needed to fill the screen (`Helpers/JumpWindow.cs`; about 1ms per paragraph on a tablet, so neighbours follow through the scroll-driven checks and idle preload). While the rail thumb is held nothing is built until it rests for 100ms. Offset corrections after loading above must also move `_lastScrollOffset`, or the rail reads them as user scrolling.
 
+## Releases
+- Versions are semver: tag `vMAJOR.MINOR.PATCH` (features bump minor, fixes bump patch). Tags up to `v0.1d` predate this.
+- Pushing a `v*` tag runs `.github/workflows/android-release.yml`, which publishes a signed APK as a GitHub release, so tag only what should ship. The workflow rejects non-semver tags. The APK's version name comes from the tag, its versionCode from the run number.
+
 ## Commands and workflows (verified where noted)
 - Build desktop target: `dotnet build MyBibleApp.Desktop/MyBibleApp.Desktop.csproj` (verified).
 - Run desktop app: `dotnet run --project MyBibleApp.Desktop/MyBibleApp.Desktop.csproj`.
