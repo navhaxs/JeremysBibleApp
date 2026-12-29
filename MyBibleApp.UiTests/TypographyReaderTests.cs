@@ -315,7 +315,7 @@ public class TypographyReaderTests
 
             Assert.Equal(600, List(main).Bounds.Width, 0.01);
             Assert.Equal((40.0, 64.0, 560.0), (List(main).Padding.Left, Blocks(main)[0].GutterWidth, Blocks(main)[0].Bounds.Width));
-            Assert.Equal(80, List(main).TranslatePoint(default, SidewaysScroller(main))!.Value.X, 0.5); // LeftMarginDip
+            Assert.Equal(0, List(main).TranslatePoint(default, SidewaysScroller(main))!.Value.X, 0.5); // home pan puts the list at the left edge; spare room is on the right
             window.Screenshot("typography-journal-phone-app");
         }
         finally

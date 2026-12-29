@@ -175,7 +175,9 @@ public partial class MainView : UserControl
     private bool _journalActive;
 
     private const double LeftBufferDip = 850;   // virtual left overflow zone for pre-existing annotations
-    private double _journalHomePanX;            // HScroll home: LeftBufferDip - layout.LeftMarginDip when journal active, 0 otherwise
+    private const double ReaderMaxWidthDip = 900; // widest reading column with no journal (desktop), margins included
+    private const double RightBufferDip = 600;  // room right of the text column to write notes (mobile)
+    private double _journalHomePanX;            // HScroll home: LeftBufferDip (text sits at its own padding from the left edge) when journal active, 0 otherwise
     private bool _journalHScrollNeedsReset;     // true after journal activated; cleared once offset is applied with valid Extent
 
     // Desktop journal mode: the reading column stays centered (no touch-drag panning like
@@ -418,6 +420,12 @@ public partial class MainView : UserControl
     private void OnLoaded(object? sender, RoutedEventArgs e)
     {
         _paragraphList  = this.FindControl<ListBox>("ParagraphList");
+        // No journal yet: SetJournalLayout(null) is not always called at start-up, so cap the column here too.
+        if (_paragraphList != null && PlatformHelper.IsDesktop)
+        {
+            _paragraphList.MaxWidth = ReaderMaxWidthDip;
+            _paragraphList.HorizontalAlignment = HorizontalAlignment.Center;
+        }
         if (_paragraphList != null)
         {
             _paragraphList.ItemsSource = _windowedItems;
@@ -4684,8 +4692,12 @@ public partial class MainView : UserControl
         if (layout == null)
         {
             // Restore defaults
-            _paragraphList.MaxWidth = double.PositiveInfinity;
-            _paragraphList.HorizontalAlignment = HorizontalAlignment.Stretch;
+            // Desktop without a journal: cap the column so an ultrawide window does not stretch the lines, and
+            // centre it. Phones are narrower than the cap anyway.
+            _paragraphList.MaxWidth = PlatformHelper.IsDesktop ? ReaderMaxWidthDip : double.PositiveInfinity;
+            _paragraphList.HorizontalAlignment = PlatformHelper.IsDesktop
+                ? HorizontalAlignment.Center
+                : HorizontalAlignment.Stretch;
             _paragraphList.Margin = new Thickness(0);
             _paragraphList.FontSize = 19;
             ApplyReadingFont();
@@ -4728,9 +4740,10 @@ public partial class MainView : UserControl
                 {
                     _paragraphList.HorizontalAlignment = HorizontalAlignment.Left;
                     _paragraphList.Margin = new Thickness(LeftBufferDip, 0, 0, 0);
-                    if (_inkAreaGrid != null) _inkAreaGrid.MinWidth = layout.TextColumnWidthDip + LeftBufferDip;
+                    if (_inkAreaGrid != null) _inkAreaGrid.MinWidth = layout.TextColumnWidthDip + LeftBufferDip + RightBufferDip;
                     if (_hScrollLockButton != null) _hScrollLockButton.IsVisible = true;
-                    _journalHomePanX = Math.Max(0, LeftBufferDip - layout.LeftMarginDip);
+                    // Home sits the text at its own padding from the left edge: spare room is on the right, for notes.
+                    _journalHomePanX = LeftBufferDip;
                     _journalHScrollNeedsReset = true;
                     _lastAppliedJournalPanX = null; // fresh settle-cycle: don't compare against a stale prior convergence
                     HScrollDiagLog($"SetJournalLayout(mobile): TextColumnWidthDip={layout.TextColumnWidthDip:F1} " +
@@ -4845,7 +4858,7 @@ public partial class MainView : UserControl
             HScrollDiagLog("UpdateJournalInkAreaGridWidth bail: viewportWidth<=0");
             return;
         }
-        _inkAreaGrid.Width = viewportWidth + LeftBufferDip;
+        _inkAreaGrid.Width = viewportWidth + LeftBufferDip + RightBufferDip;
         HScrollDiagLog($"UpdateJournalInkAreaGridWidth applied: viewportWidth={viewportWidth:F1} " +
             $"newInkAreaGridWidth={_inkAreaGrid.Width:F1}");
     }
@@ -4860,7 +4873,7 @@ public partial class MainView : UserControl
     // growth is symmetric) to stay scrollable to.
     private void UpdateDesktopJournalInkAreaWidth()
     {
-        if (!PlatformHelper.IsDesktop || _inkAreaGrid == null || _contentHScrollContainer == null
+        if (!PlatformHelper.IsDesktop || !_journalActive || _inkAreaGrid == null || _contentHScrollContainer == null
             || _paragraphList == null || double.IsPositiveInfinity(_paragraphList.MaxWidth) || _paragraphList.MaxWidth <= 0)
             return;
 
