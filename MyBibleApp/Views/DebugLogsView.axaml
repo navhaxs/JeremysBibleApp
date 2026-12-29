@@ -11,6 +11,12 @@
       <TextBlock Text="Debug Logs" FontSize="18" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,16,0" />
       <Button Content="Copy All" MinWidth="100" Margin="0,0,8,0" Click="OnCopyAllClick" />
       <Button Content="Clear" MinWidth="80" Margin="0,0,8,0" Click="OnClearClick" />
+      <CheckBox Content="Trace scroll events" IsChecked="{Binding ScrollTraceEnabled, Mode=TwoWay}"
+                Margin="8,0,8,0"
+                ToolTip.Tip="Records touch, fling and chapter-loading events (separate from this list). Turn on, reproduce the scroll bug, then Copy Trace." />
+      <Button Content="Copy Trace" MinWidth="100" Margin="0,0,8,0" Click="OnCopyTraceClick" />
+      <Button Content="Clear Trace" MinWidth="100" Margin="0,0,8,0" Click="OnClearTraceClick" />
+      <TextBlock x:Name="TraceStatusText" VerticalAlignment="Center" Opacity="0.7" />
     </WrapPanel>
 
     <Border Grid.Row="1" BorderThickness="1" BorderBrush="{DynamicResource SystemControlForegroundBaseMediumLowBrush}" Padding="8">

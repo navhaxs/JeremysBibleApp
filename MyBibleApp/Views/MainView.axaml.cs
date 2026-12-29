@@ -1000,6 +1000,19 @@ public partial class MainView : UserControl
         if (_suppressScrollEventsForTabSwitch)
             return;
 
+        if (ScrollTrace.Enabled)
+        {
+            var traceOffset = _paragraphScrollViewer.Offset.Y;
+            var traceDelta = traceOffset - _lastScrollOffset;
+            // A step against the coast that our own window compensation did not make is the bug being hunted.
+            var reversed = _fling != null && !_isApplyingWindowCompensation && _traceFlingSign != 0 &&
+                           Math.Sign(traceDelta) == -Math.Sign(_traceFlingSign);
+            Trace($"scrl  y={traceOffset:F1} d={traceDelta:+0.0;-0.0;0.0} fling={(_fling != null ? "Y" : "n")} " +
+                  $"pan={(_isTouchPanning ? "Y" : "n")} owner={_panPointerId?.ToString() ?? "-"} comp={(_isApplyingWindowCompensation ? "Y" : "n")} " +
+                  $"upPending={(IsUpExtendPending ? "Y" : "n")} win={_windowStart + 1}..{_windowEnd} extent={_paragraphScrollViewer.Extent.Height:F0}" +
+                  (reversed ? "  <<< AGAINST FLING" : ""));
+        }
+
         _inkOverlay?.UpdateScrollOffset(_paragraphScrollViewer.Offset.Y);
         UpdateReaderProgress(_paragraphScrollViewer);
         if (_scrollMinimap != null && _chapterGroups.Count > 0)
@@ -2790,8 +2803,15 @@ public partial class MainView : UserControl
     // console; flip to true and rebuild when chasing a scroll/inertia/margin-pan bug.
     private static readonly bool EnableScrollDebugLogging = false;
 
+    // Debug Logs "Trace scroll events" toggle: see ScrollTrace. Call sites guard with ScrollTrace.Enabled.
+    private readonly int _traceId = ScrollTrace.NextViewId();
+    private double _traceFlingSign;   // direction of the fling in flight (+1 down), for flagging reversals
+
+    private void Trace(string msg) => ScrollTrace.Add($"v{_traceId} {msg}");
+
     private void DbgLog(string msg)
     {
+        if (ScrollTrace.Enabled) Trace($"win  {msg}");
         if (!EnableScrollDebugLogging) return;
         var ts = DateTime.Now.ToString("HH:mm:ss.fff");
         Console.WriteLine($"[{ScrollLogTag}] {ts} {msg}");
@@ -4028,6 +4048,7 @@ public partial class MainView : UserControl
 
     private void MarginLog(string msg)
     {
+        if (ScrollTrace.Enabled) Trace($"touch {msg}");
         if (!EnableScrollDebugLogging) return;
         if (DataContext is ScriptureViewModel vm)
             Dispatcher.UIThread.Post(() => vm.AppVM.AppendSyncDebugLog($"[Margin] {msg}"));
@@ -4068,8 +4089,12 @@ public partial class MainView : UserControl
     {
         MarginLog($"Pressed type={e.Pointer.Type} inkGrid={_inkAreaGrid != null} sv={_paragraphScrollViewer != null}");
 
+        if (ScrollTrace.Enabled)
+            Trace($"press id={e.Pointer.Id} type={e.Pointer.Type} y={_paragraphScrollViewer?.Offset.Y:F1} fling={(_fling != null ? "Y" : "n")} " +
+                  $"pan={(_isTouchPanning ? "Y" : "n")} owner={_panPointerId?.ToString() ?? "-"} down=[{string.Join(",", _downTouchIds)}]");
+
         // Any pointer press stops the fling — mirrors native recognizer behavior.
-        StopFling();
+        StopFling("press");
 
         if (e.Pointer.Type != PointerType.Touch) return;
         if (_inkAreaGrid == null) return;
@@ -4150,8 +4175,8 @@ public partial class MainView : UserControl
             return;
         }
 
-        MarginLog($"ACTIVATE pan inTextBody={pos.X >= textLeft && pos.X <= textRight}");
-        StopFling();
+        MarginLog($"ACTIVATE pan id={e.Pointer.Id} inTextBody={pos.X >= textLeft && pos.X <= textRight}");
+        StopFling("pan-start");
         BeginVelocityTracking(e);
 
         _isTouchPanning = true;
@@ -4243,7 +4268,11 @@ public partial class MainView : UserControl
         }
         _loggedFirstMove = false;
         if (e.Pointer.Type != PointerType.Touch) return;
-        if (_panPointerId.HasValue && _panPointerId != e.Pointer.Id) return;
+        if (_panPointerId.HasValue && _panPointerId != e.Pointer.Id)
+        {
+            if (ScrollTrace.Enabled) Trace($"move-ignored id={e.Pointer.Id} owner={_panPointerId}");
+            return;
+        }
         if (_paragraphScrollViewer == null) { MarginLog("Moved: sv null"); return; }
 
         var currentPos = GetStablePanPosition(e);
@@ -4321,6 +4350,8 @@ public partial class MainView : UserControl
         {
             var maxY = Math.Max(0, _paragraphScrollViewer.Extent.Height - _paragraphScrollViewer.Viewport.Height);
             var newY = Math.Clamp(_paragraphScrollViewer.Offset.Y + deltaY, 0, maxY);
+            if (ScrollTrace.Enabled)
+                Trace($"move id={e.Pointer.Id} fingerY={currentPos.Y:F1} dy={deltaY:+0.0;-0.0;0.0} y={_paragraphScrollViewer.Offset.Y:F1}->{newY:F1} fling={(_fling != null ? "Y" : "n")}");
             _paragraphScrollViewer.Offset = new Vector(_paragraphScrollViewer.Offset.X, newY);
         }
 
@@ -4353,6 +4384,11 @@ public partial class MainView : UserControl
     private void OnMarginTouchReleased(object? sender, PointerReleasedEventArgs e)
     {
         _downTouchIds.Remove(e.Pointer.Id);
+
+        if (ScrollTrace.Enabled)
+            Trace($"release id={e.Pointer.Id} type={e.Pointer.Type} pan={(_isTouchPanning ? "Y" : "n")} owner={_panPointerId?.ToString() ?? "-"} " +
+                  $"axis={_touchPanAxis} y={_paragraphScrollViewer?.Offset.Y:F1} down=[{string.Join(",", _downTouchIds)}]" +
+                  (_isTouchPanning && _panPointerId.HasValue && _panPointerId != e.Pointer.Id ? "  (non-owner: ignored)" : ""));
 
         if (_rejectedPalmPointerId == e.Pointer.Id)
         {
@@ -4455,6 +4491,7 @@ public partial class MainView : UserControl
 
         if (!_touchVelocity.TryGetVelocity(PointerTimeMs(e), out var fingerVelocity))
         {
+            if (ScrollTrace.Enabled) Trace($"fling-none id={e.Pointer.Id} ({_touchVelocity.Count} samples, finger stopped or too few)");
             if (EnableScrollDebugLogging)
                 Console.WriteLine($"[{ScrollLogTag}] fling: no launch ({_touchVelocity.Count} samples, finger stopped or too few)");
             return;
@@ -4467,6 +4504,11 @@ public partial class MainView : UserControl
     private void StartFling(double velocity)
     {
         var fling = Fling.Create(velocity, FlingSettings);
+        if (ScrollTrace.Enabled)
+            Trace(fling == null
+                ? $"fling-none release={velocity:F0}dip/s below minimum"
+                : $"fling-start release={velocity:F0}dip/s launch={fling.Velocity:F0}dip/s distance={fling.TotalDistance:F0} " +
+                  $"duration={fling.Duration * 1000:F0}ms y={_paragraphScrollViewer?.Offset.Y:F1}");
         if (fling == null)
         {
             if (EnableScrollDebugLogging)
@@ -4484,6 +4526,7 @@ public partial class MainView : UserControl
     private void StartMotion(IScrollMotion motion)
     {
         _fling = motion;
+        _traceFlingSign = Math.Sign(motion is Fling f ? f.Velocity : 0);   // key glides are not traced as reversals
         _flingFrameCount = 0;
         _flingLastTimestamp = Stopwatch.GetTimestamp();
         QueueFlingFrame();
@@ -4531,7 +4574,12 @@ public partial class MainView : UserControl
         var delta = fling.Advance(Math.Min(realDtMs, FlingMaxStepMs) / 1000.0);
         var maxY = Math.Max(0, _paragraphScrollViewer.Extent.Height - _paragraphScrollViewer.Viewport.Height);
         var newOffset = Math.Clamp(_paragraphScrollViewer.Offset.Y + delta, 0, maxY);
+        var offsetBeforeFrame = _paragraphScrollViewer.Offset.Y;
         _paragraphScrollViewer.Offset = new Vector(_paragraphScrollViewer.Offset.X, newOffset);
+
+        if (ScrollTrace.Enabled)
+            Trace($"frame #{_flingFrameCount} dt={realDtMs:F1}ms delta={delta:+0.0;-0.0;0.0} v={fling.CurrentVelocity:F0} " +
+                  $"y={offsetBeforeFrame:F1}->{newOffset:F1} (read back {_paragraphScrollViewer.Offset.Y:F1}) maxY={maxY:F0}");
 
         if (EnableScrollDebugLogging)
             Console.WriteLine($"[{ScrollLogTag}] fling frame#{_flingFrameCount} realDt={realDtMs:F1}ms delta={delta:F1} " +
@@ -4541,16 +4589,18 @@ public partial class MainView : UserControl
         {
             if (EnableScrollDebugLogging)
                 Console.WriteLine($"[{ScrollLogTag}] fling STOP {(fling.IsFinished ? "finished" : "bound hit")} after {_flingFrameCount} frames");
-            StopFling();
+            StopFling(fling.IsFinished ? "finished" : "bound-hit");
             return;
         }
 
         QueueFlingFrame();
     }
 
-    private void StopFling()
+    private void StopFling(string reason = "other")
     {
         if (_fling == null) return;
+        if (ScrollTrace.Enabled)
+            Trace($"fling-stop reason={reason} y={_paragraphScrollViewer?.Offset.Y:F1} deferredWork={(_deferredWindowWorkDuringCoast ? "Y" : "n")}");
         _fling = null;   // a still-pending frame callback sees this and does nothing
 
         // Run any window work that was skipped while the coast was in flight. Posted rather
@@ -4562,6 +4612,8 @@ public partial class MainView : UserControl
             Console.WriteLine($"[{ScrollLogTag}] coast ended — running deferred window check");
         Dispatcher.UIThread.Post(() =>
         {
+            if (ScrollTrace.Enabled)
+                Trace($"deferred-window-work run y={_paragraphScrollViewer?.Offset.Y:F1} pan={(_isTouchPanning ? "Y" : "n")} fling={(_fling != null ? "Y" : "n")}");
             CheckWindowExtend();
             CheckWindowBounds();
         }, DispatcherPriority.Loaded);

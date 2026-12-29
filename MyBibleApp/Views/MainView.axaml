@@ -946,6 +946,7 @@
                     Name="ParagraphList"
                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                     ScrollViewer.VerticalScrollBarVisibility="Hidden"
+                    AutoScrollToSelectedItem="False"
                     SelectionChanged="OnParagraphListSelectionChanged"
                     SelectionMode="Single">
                     <!--

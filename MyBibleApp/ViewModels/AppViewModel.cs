@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia.Threading;
+using MyBibleApp.Helpers;
 using MyBibleApp.Models;
 using MyBibleApp.Services;
 using MyBibleApp.Services.Sync;
@@ -537,6 +538,20 @@ public class AppViewModel : ViewModelBase, IDisposable
     {
         get => _syncDebugLogs;
         private set => this.RaiseAndSetIfChanged(ref _syncDebugLogs, value);
+    }
+
+    /// <summary>Records touch, fling and window events into <see cref="ScrollTrace"/> (Debug Logs tab).</summary>
+    public bool ScrollTraceEnabled
+    {
+        get => ScrollTrace.Enabled;
+        set
+        {
+            if (ScrollTrace.Enabled == value) return;
+            ScrollTrace.Enabled = value;
+            if (value)
+                ScrollTrace.Add($"trace on platform={PlatformHelper.GetPlatformName()} layoutEngine={JournalLayout.CurrentVersion}");
+            this.RaisePropertyChanged();
+        }
     }
 
     public ObservableCollection<string> DebugLogOverlayItems => _debugLogOverlayItems;
