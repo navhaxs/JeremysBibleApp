@@ -1,7 +1,9 @@
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Media;
 using MyBibleApp.Models;
 using MyBibleApp.UiTests.Support;
+using MyBibleApp.ViewModels;
 using Xunit;
 
 namespace MyBibleApp.UiTests;
@@ -41,6 +43,36 @@ public class ReadingThemeTests
             Assert.Equal(Color.Parse(light), Resource("ReadingLightBrush"));
             Assert.Equal(Color.Parse(rule), Resource("ReadingRuleBrush"));
         }
+        await Task.CompletedTask;
+    });
+
+    [Fact] // the swatches are built before the view has a tab to ask for the saved theme
+    public Task The_Menu_Outlines_The_Saved_Theme_After_A_Restart() => HeadlessSession.RunAsync(async () =>
+    {
+        var window = UiTestHelpers.OpenMainWindow(390, 844);
+        UiTestHelpers.SetTheme(window, AppTheme.LightWarm);
+        // The save runs in the background: wait until another view model can read it back.
+        using (var probe = new AppViewModel())
+        {
+            Assert.True(UiTestHelpers.WaitUntil(() =>
+            {
+                _ = probe.LoadThemeFromStorageAsync();
+                return probe.SelectedThemeId == AppTheme.LightWarm.Id;
+            }, 5000), "the theme was never saved");
+        }
+
+        window.Close();
+        window = UiTestHelpers.OpenMainWindow(390, 844, resetState: false);
+        window.Click(window.FindByName<Button>("AppMenuButton")!);
+        Assert.True(UiTestHelpers.WaitUntil(() => window.FindByName<StackPanel>("ThemeSwatchPanel") != null, 5000));
+
+        var outlined = window.FindByName<StackPanel>("ThemeSwatchPanel")!.Children.OfType<Button>()
+            .Where(b => b.BorderBrush is ISolidColorBrush brush && brush.Color == Color.Parse("#0078D7"))
+            .Select(b => (string)b.Tag!);
+        Assert.Equal([AppTheme.LightWarm.Id], outlined);
+
+        window.FindByName<Button>("AppMenuButton")!.Flyout!.Hide();
+        UiTestHelpers.SetTheme(window, AppTheme.LightWhite); // the theme carries over to later tests
         await Task.CompletedTask;
     });
 

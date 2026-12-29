@@ -16,6 +16,10 @@ internal static class UsxTypographyParagraphs
 {
     private const char NarrowNoBreakSpace = '\u202F';
 
+    // Stands for the space after a verse number while the text is read: unlike a no-break space in the source, it
+    // takes the place of any white space that follows.
+    private const char NumberGap = '\uE000';
+
     internal static IReadOnlyList<BibleParagraph> Build(XElement usxRoot)
     {
         var paragraphs = new List<BibleParagraph> { Line(BookTitle(usxRoot), TypographyKind.BookTitle) };
@@ -58,8 +62,8 @@ internal static class UsxTypographyParagraphs
                 continue;
             }
 
-            // The copyright line is not shown.
-            if (style == "rem")
+            // The copyright line, the chapter label and the file's own metadata are not shown.
+            if (style is "rem" or "cl" or "ide" or "sts" or "usfm" || IsNumberedRunningHeader(style))
             {
                 continue;
             }
@@ -84,7 +88,7 @@ internal static class UsxTypographyParagraphs
             }
 
             // Nor is the chapter range under a book division. A real superscription there has verse text or no numbers.
-            if (style == "d" && followsBookDivision && IsRangeLine(element, text))
+            if (style is "d" or "mr" && followsBookDivision && IsRangeLine(element, text))
             {
                 continue;
             }
@@ -166,6 +170,10 @@ internal static class UsxTypographyParagraphs
         return style.StartsWith('i') ? TypographyKind.IntroText : TypographyKind.None;
     }
 
+    // h1, h2, ... ("h" itself is left to the older lists' rule).
+    private static bool IsNumberedRunningHeader(string style) =>
+        style.Length > 1 && style[0] == 'h' && style.Skip(1).All(char.IsAsciiDigit);
+
     private static bool IsBookDivision(string style) => style is "ms" or "ms1" or "ms2";
 
     private static bool IsRangeLine(XElement paragraph, string text) =>
@@ -174,11 +182,11 @@ internal static class UsxTypographyParagraphs
     private static TypographyKind BodyKind(string style) => style switch
     {
         _ when IsBookDivision(style) => TypographyKind.BookDivision,
-        "mr" => TypographyKind.SectionHeading,
+        "mr" or "cd" => TypographyKind.SectionHeading,
         "qa" => TypographyKind.AcrosticHeading,
         "r" => TypographyKind.CrossReference,
         "d" => TypographyKind.Superscription,
-        "q" or "q1" or "q2" or "q3" or "qc" => TypographyKind.Poetry,
+        "q" or "q1" or "q2" or "q3" or "q4" or "qc" or "qm" or "qm1" or "qm2" or "qm3" => TypographyKind.Poetry,
         "qr" => TypographyKind.Selah,
         "lf" => TypographyKind.ListItem,
         _ when style.StartsWith('s') => TypographyKind.SectionHeading,
@@ -206,7 +214,7 @@ internal static class UsxTypographyParagraphs
         }
 
         // Only plain spaces: a narrow no-break space belongs to its verse number.
-        return text.ToString().TrimEnd(' ');
+        return text.ToString().TrimEnd(' ').Replace(NumberGap, NarrowNoBreakSpace);
     }
 
     private static void Append(XNode node, StringBuilder text, List<BibleFootnote> footnotes, ref int verse)
@@ -239,12 +247,12 @@ internal static class UsxTypographyParagraphs
                 // The chapter number stands for verse 1.
                 if (number != "1")
                 {
-                    if (text.Length > 0 && text[^1] != ' ')
+                    if (text.Length > 0 && text[^1] is not (' ' or '\u00A0' or NarrowNoBreakSpace))
                     {
                         text.Append(' ');
                     }
 
-                    text.Append(UsxBibleParser.ToSuperscript(number)).Append(NarrowNoBreakSpace);
+                    text.Append(UsxBibleParser.ToSuperscript(number)).Append(NumberGap);
                 }
 
                 return;
@@ -271,37 +279,30 @@ internal static class UsxTypographyParagraphs
         }
     }
 
-    // Runs of white space become one space; where the source has none, none is added.
+    // Runs of white space become one space; where the source has none, none is added. No-break spaces stay as written.
     private static void AppendSource(StringBuilder text, string source)
     {
-        if (source.Length == 0)
+        foreach (var character in source)
         {
-            return;
-        }
-
-        if (char.IsWhiteSpace(source[0]))
-        {
-            AppendSpace(text);
-        }
-
-        var words = UsxBibleParser.CollapseWhitespace(source);
-        if (words.Length == 0)
-        {
-            return;
-        }
-
-        text.Append(words);
-        if (char.IsWhiteSpace(source[^1]))
-        {
-            text.Append(' ');
+            if (IsBreakingSpace(character))
+            {
+                AppendSpace(text);
+            }
+            else
+            {
+                text.Append(character);
+            }
         }
     }
 
     private static void AppendSpace(StringBuilder text)
     {
-        if (text.Length > 0 && !char.IsWhiteSpace(text[^1]))
+        if (text.Length > 0 && text[^1] != NumberGap && !IsBreakingSpace(text[^1]))
         {
             text.Append(' ');
         }
     }
+
+    private static bool IsBreakingSpace(char character) =>
+        char.IsWhiteSpace(character) && character is not ('\u00A0' or NarrowNoBreakSpace);
 }

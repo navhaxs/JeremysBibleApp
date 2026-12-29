@@ -1158,10 +1158,11 @@ public partial class AppShellView : UserControl
         // Re-verify vm is still the active tab after async gap
         if (_activeTabIndex < 0 || _activeTabIndex >= _tabs.Count || _tabs[_activeTabIndex] != vm) return;
 
+        // Layout first: strokes are resolved against the paragraph list on screen when they load.
+        _primaryView?.SetJournalLayout(journal.Layout);
         await ReloadWindowedInkStrokesAsync();
         _primaryView?.SetActiveJournalName(journal.Name);
         _primaryView?.SetUnsavedBadgeVisible(false);
-        _primaryView?.SetJournalLayout(journal.Layout);
 
         CloseJournalFlyout();
         RequestPersistOpenTabReferences();

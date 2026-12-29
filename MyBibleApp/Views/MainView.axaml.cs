@@ -448,11 +448,12 @@ public partial class MainView : UserControl
         // Re-sync the checked translation RadioButton every time the Settings flyout opens —
         // by then its content (including the ItemsControl-generated per-translation radios)
         // is guaranteed to be realized in the visual tree. See UpdateTranslationRadioSelection.
-        // The font outline too: a saved font loads before this view has a tab to hear about it from.
+        // The theme and font outlines too: the saved choices load before this view has a tab to hear about them from.
         if (_appMenuButton?.Flyout is Flyout appMenuFlyout)
             appMenuFlyout.Opened += (_, _) =>
             {
                 UpdateTranslationRadioSelection();
+                UpdateThemeSwatchSelection();
                 UpdateReadingFontSelection();
             };
 
@@ -3561,9 +3562,6 @@ public partial class MainView : UserControl
         if (_themeSwatchPanel == null) return;
         _themeSwatchPanel.Children.Clear();
 
-        var currentId = (DataContext as ScriptureViewModel)?.AppVM.SelectedThemeId
-                        ?? Models.AppTheme.LightWhite.Id;
-
         foreach (var theme in Models.AppTheme.All)
         {
             var btn = new Button
@@ -3575,15 +3573,28 @@ public partial class MainView : UserControl
                 Tag = theme.Id,
                 Background = new SolidColorBrush(theme.SwatchColor),
                 BorderThickness = new Thickness(theme.SwatchColor == Colors.White ? 1 : 2),
-                BorderBrush = theme.Id == currentId
-                    ? new SolidColorBrush(SelectedOutlineColor)
-                    : new SolidColorBrush(Color.Parse(
-                        theme.SwatchColor == Colors.White ? "#CCCCCC" : "#00000000")),
             };
             Avalonia.Controls.ToolTip.SetTip(btn, theme.Label);
 
             btn.Click += OnThemeSwatchClick;
             _themeSwatchPanel.Children.Add(btn);
+        }
+
+        UpdateThemeSwatchSelection();
+    }
+
+    private void UpdateThemeSwatchSelection()
+    {
+        if (_themeSwatchPanel == null) return;
+        var selected = (DataContext as ScriptureViewModel)?.AppVM.SelectedThemeId
+                       ?? Models.AppTheme.LightWhite.Id;
+
+        foreach (var button in _themeSwatchPanel.Children.OfType<Button>())
+        {
+            var theme = Models.AppTheme.GetById(button.Tag as string);
+            button.BorderBrush = new SolidColorBrush((button.Tag as string) == selected
+                ? SelectedOutlineColor
+                : Color.Parse(theme.SwatchColor == Colors.White ? "#CCCCCC" : "#00000000"));
         }
     }
 
@@ -3617,17 +3628,7 @@ public partial class MainView : UserControl
         //     }
         // }
 
-        // Update swatch borders to highlight the active one.
-        if (_themeSwatchPanel == null) return;
-        foreach (var child in _themeSwatchPanel.Children)
-        {
-            if (child is not Button b) continue;
-            var isActive = (b.Tag as string) == themeId;
-            var t = Models.AppTheme.GetById(b.Tag as string);
-            b.BorderBrush = new SolidColorBrush(isActive
-                ? SelectedOutlineColor
-                : Color.Parse(t.SwatchColor == Colors.White ? "#CCCCCC" : "#00000000"));
-        }
+        UpdateThemeSwatchSelection();
     }
 
     // ── Reading font buttons ─────────────────────────────────────────────────

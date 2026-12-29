@@ -5,6 +5,7 @@ using Avalonia.Media;
 namespace MyBibleApp.Models;
 
 /// <summary>A font the reader can pick for Bible text.</summary>
+/// <param name="Label">Shown in the picker and stored in journals (matched by FromJournal): renaming one changes how they render.</param>
 public sealed record ReadingFont(string Id, string Label, string FamilyUri)
 {
     private const string Folder = "avares://MyBibleApp/Assets/Fonts/";

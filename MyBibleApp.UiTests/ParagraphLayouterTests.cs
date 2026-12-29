@@ -319,6 +319,44 @@ public class ParagraphLayouterTests
         }
     });
 
+    [Theory] // an imported translation may join words with either no-break space
+    [InlineData('\u00A0')]
+    [InlineData('\u202F')]
+    public Task No_Break_Spaces_Hold_Words_Together(char space) => Ui(() =>
+    {
+        var text = $"aaaa bbbb{space}cccc dddd";
+        for (var width = 80.0; width < 200; width += 5)
+        {
+            var lines = L(P(TypographyKind.Prose, text), width).Lines;
+
+            // A break is allowed only where a plain space is, unless the joined words cannot fit on a line at all.
+            Assert.DoesNotContain(lines, x => width >= 110 && x.Line.FirstTextSourceIndex is > 9 and < 15);
+        }
+    });
+
+    [Fact] // not every reading font has U+202F, so one from the source gets the same thin stand-in as after a number
+    public Task A_Narrow_No_Break_Space_Of_The_Source_Is_Drawn_Thin() => Ui(() =>
+    {
+        var runs = Runs(L(P(TypographyKind.Prose, "\u201C\u202F\u2018Sing\u2019\u202F\u201D"), 400)).ToList();
+
+        Assert.DoesNotContain(runs, r => r.Text.Contains('\u202F'));
+        var spaces = runs.Where(r => r.Text == "\u00A0").ToList();
+        Assert.Equal(2, spaces.Count);
+        Assert.All(spaces, r => Assert.True(r.Properties.FontRenderingEmSize < ParagraphLayouter.BodySize));
+    });
+
+    [Theory] // no-break spaces in a reference line do not stop it being a link, or bring in another font
+    [InlineData('\u00A0')]
+    [InlineData('\u202F')]
+    public Task A_Reference_With_No_Break_Spaces_Is_Still_A_Link(char space) => Ui(() =>
+    {
+        var layout = L(P(TypographyKind.CrossReference, $"(1{space}John{space}2:3; Luke 6:20)"), 400);
+
+        Assert.Equal([("1jn", 2, 3), ("luk", 6, 20)],
+            layout.Links.Select(x => (x.Reference.BookCode, x.Reference.Chapter, x.Reference.Verse)));
+        Assert.DoesNotContain(Runs(layout), r => r.Text.Contains('\u202F'));
+    });
+
     [Fact]
     public Task Cross_Reference_Has_Link_Areas() => Ui(() =>
     {

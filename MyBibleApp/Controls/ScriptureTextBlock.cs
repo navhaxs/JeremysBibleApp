@@ -464,13 +464,18 @@ public class ScriptureTextBlock : Control
 
     private void ShowSelectionFlyout()
     {
+        if (string.IsNullOrEmpty(Paragraph?.Text))
+        {
+            return; // the introduction divider
+        }
+
         _selectionTextBlock ??= new SelectableTextBlock
         {
             TextWrapping = TextWrapping.Wrap,
             FontSize = ParagraphLayouter.BodySize,
             LineHeight = ParagraphLayouter.LineHeight
         };
-        _selectionTextBlock.Text = Paragraph?.Text;
+        _selectionTextBlock.Text = Paragraph.Text;
         _selectionTextBlock.FontFamily = GetValue(TextElement.FontFamilyProperty);
         _selectionTextBlock.Foreground = TextBrush;
 

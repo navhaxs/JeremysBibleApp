@@ -52,7 +52,7 @@ public sealed record BibleParagraph(string Text, int? ChapterDropCap, int StartC
     // Layout v5+ (set by UsxTypographyParagraphs). None in the lists of earlier layouts.
     public TypographyKind Kind { get; init; }
 
-    // Layout v5+: how deep a poetry or list line is indented, 1 to 3. 0 for every other kind.
+    // Layout v5+: how deep a poetry or list line is indented, 1 to 4. 0 for every other kind.
     public int IndentLevel { get; init; }
 
     public bool StanzaBreakBefore { get; init; }
@@ -69,7 +69,7 @@ public sealed record BibleParagraph(string Text, int? ChapterDropCap, int StartC
 
     public bool IsPoetry { get; init; }
 
-    // 0 = q1 in USX, 1 = q1, 2 = q2, 3 = q3 (set by parser).
+    // 0 = not poetry, 1 = q1, 2 = q2, 3 = q3, 4 = q4 (v5+ lists only). Set by parser.
     public int PoetryIndentLevel { get; init; }
 
     // 0 = prose layout (v1 journals or non-poetry). 1/2/3 = q1/q2/q3 compact with indent.

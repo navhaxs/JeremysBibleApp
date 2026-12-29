@@ -124,7 +124,7 @@ public static class RenderMatrix
 
         // The new width rewraps the text, so go to the top of the chapter again.
         var jump = main.NavigateToVerseAsync(chapter, 1);
-        WaitFor(w, $"{book} {chapter}", () => jump.IsCompleted);
+        WaitFor(w, $"{book} {chapter}", () => jump.IsCompletedSuccessfully);
     }
 
     /// <summary>

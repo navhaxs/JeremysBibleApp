@@ -283,6 +283,17 @@ public class ScriptureTextBlockTests
         Assert.True(SelectionShown(window, p.Text));
     });
 
+    [Fact] // the introduction divider has nothing to select
+    public Task Long_Press_Without_Text_Opens_Nothing() => Ui(async () =>
+    {
+        var (window, control) = Host(P(TypographyKind.IntroDivider, ""));
+        var at = At(control, new Point(100, control.Bounds.Height / 2), window);
+
+        window.MouseDown(at, MouseButton.Left);
+        Assert.False(await Eventually(() => window.Find<SelectableTextBlock>(t => t.IsEffectivelyVisible) != null, 700));
+        window.MouseUp(at, MouseButton.Left);
+    });
+
     [Fact]
     public Task Long_Press_On_A_Reference_Does_Not_Follow_It() => Ui(async () =>
     {

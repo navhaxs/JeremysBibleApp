@@ -8,6 +8,7 @@ using Avalonia.VisualTree;
 using MyBibleApp.Controls;
 using MyBibleApp.Helpers;
 using MyBibleApp.Models;
+using MyBibleApp.Services;
 using MyBibleApp.UiTests.Support;
 using MyBibleApp.ViewModels;
 using MyBibleApp.Views;
@@ -337,6 +338,46 @@ public class TypographyReaderTests
         main.SetJournalLayout(null);
         UiTestHelpers.Settle();
         Assert.Equal(ReadingFont.GetById("inter").Family, List(main).FontFamily);
+    });
+
+    [Fact] // ink loaded over the version 5 list would be resolved against it, and seen in the wrong place
+    public Task Opening_an_old_journal_lays_it_out_before_its_ink() => HeadlessSession.RunAsync(async () =>
+    {
+        var (window, main) = Open();
+        GoTo(window, main, "John", 3);
+        var store = AppJournalStore();
+        var journal = (await store.CreateJournalAsync(new JournalCreateRequest
+        {
+            Name = "Old ink",
+            BookCode = "JHN",
+            StartChapter = 3,
+            EndChapter = 3,
+            Layout = new JournalLayout { LayoutEngineVersion = 4, FontFamily = "Inter", TextColumnWidthDip = 600 }
+        })).Value!;
+        await store.SaveAllInkStrokesAsync(journal.Id,
+        [
+            new JournalInkStroke
+            {
+                Id = "old", Color = "#FF000000", StrokeWidth = 2, BookCode = "JHN", ChapterNumber = 3,
+                AnchorChapter = 3, AnchorParagraphIndex = 1, Points = [new StrokePoint(10, 10), new StrokePoint(60, 10)]
+            }
+        ]);
+
+        var overlay = main.FindByName<InkOverlayCanvas>("InkOverlay")!;
+        var label = main.FindByName<TextBlock>("ActiveJournalLabel")!;
+        var seen = new List<(bool Inked, bool Version5)>();
+        label.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == TextBlock.TextProperty && label.Text == journal.Name)
+                seen.Add((overlay.GetStrokeContentXExtent() != null,
+                    List(main).Items.Cast<BibleParagraph>().Any(p => p.Kind != TypographyKind.None)));
+        };
+        var shell = window.Find<AppShellView>()!;
+        typeof(AppShellView).GetMethod("OnJournalActivated", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(shell, [null, journal.Id]);
+
+        Assert.True(UiTestHelpers.WaitUntil(() => seen.Count > 0), "journal never opened");
+        Assert.Equal([(true, false)], seen);
     });
 
     [Fact] // draw without a journal, then save: the journal records the chosen font and the ink stays on its paragraph

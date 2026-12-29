@@ -133,6 +133,99 @@ public class UsxTypographyParagraphsTests
         Assert.Equal(1, p[^1].ChapterDropCap);
     }
 
+    // Imported translations use styles that the bundled text does not.
+    [Fact]
+    public void File_Metadata_Is_Not_Shown_And_Makes_No_Introduction()
+    {
+        var p = Parse("""
+            <usx version="3.0"><book code="GEN" style="id">Test</book>
+            <para style="ide">UTF-8</para><para style="sts">1</para><para style="usfm">3.0</para>
+            <para style="h">Header</para><para style="h1">Header one</para><para style="h2">Header two</para>
+            <chapter number="1" style="c"/>
+            <para style="p"><verse number="1" style="v"/>Words.</para></usx>
+            """).TypographyParagraphs;
+
+        Assert.Equal(new[] { "Header", "Words." }, p.Select(x => x.Text));
+        Assert.Equal(new[] { TypographyKind.BookTitle, TypographyKind.Prose }, p.Select(x => x.Kind));
+    }
+
+    [Fact]
+    public void Chapter_Label_Is_Not_Shown_And_A_Description_Is_A_Heading()
+    {
+        var p = Parse("""
+            <usx version="3.0"><book code="GEN" style="id">Test</book><para style="cl">Chapter</para>
+            <chapter number="2" style="c"/>
+            <para style="cl">Chapter Two</para><para style="cd">About the boats.</para>
+            <para style="p"><verse number="1" style="v"/>Words.</para></usx>
+            """).TypographyParagraphs;
+
+        Assert.Equal(new[] { "Test", "About the boats.", "Words." }, p.Select(x => x.Text));
+        Assert.Equal(TypographyKind.SectionHeading, p[1].Kind);
+        Assert.True(p[1].IsHeading);
+        Assert.Equal(new int?[] { null, null, 2 }, p.Select(x => x.ChapterDropCap));
+    }
+
+    [Theory]
+    [InlineData("ms")]
+    [InlineData("ms1")]
+    [InlineData("ms2")]
+    public void A_Range_Line_In_Mr_Under_A_Book_Division_Is_Not_Shown(string style)
+    {
+        var p = Parse($"""
+            <usx version="3.0"><book code="PSA" style="id">Test</book><chapter number="1" style="c"/>
+            <para style="{style}">BOOK I</para><para style="mr">Songs 1–41</para>
+            <para style="p"><verse number="1" style="v"/>Words.</para></usx>
+            """).TypographyParagraphs;
+
+        Assert.Equal(new[] { "Test", "BOOK I", "Words." }, p.Select(x => x.Text));
+    }
+
+    [Theory] // no numbers, a verse of its own, or no division just before it: not a range line
+    [InlineData("<para style=\"ms\">PART</para><para style=\"mr\">The early songs</para>", "The early songs")]
+    [InlineData("<para style=\"ms\">PART</para><para style=\"mr\"><verse number=\"1\" style=\"v\"/>2 boats</para>", "2 boats")]
+    [InlineData("<para style=\"s1\">PART</para><para style=\"mr\">Songs 1–41</para>", "Songs 1–41")]
+    public void Any_Other_Mr_Stays_A_Heading(string paragraphs, string text)
+    {
+        var p = Parse($"""
+            <usx version="3.0"><book code="PSA" style="id">Test</book><chapter number="1" style="c"/>{paragraphs}</usx>
+            """).TypographyParagraphs;
+
+        Assert.Equal((text, TypographyKind.SectionHeading), (p[^1].Text, p[^1].Kind));
+    }
+
+    [Theory]
+    [InlineData("q4", 4)]
+    [InlineData("qm", 1)]
+    [InlineData("qm1", 1)]
+    [InlineData("qm2", 2)]
+    [InlineData("qm3", 3)]
+    public void Deeper_And_Embedded_Poetry_Is_Poetry(string style, int indent)
+    {
+        var p = Parse($"""
+            <usx version="3.0"><book code="PSA" style="id">Test</book><chapter number="1" style="c"/>
+            <para style="{style}"><verse number="1" style="v"/>Sing.</para></usx>
+            """).TypographyParagraphs[^1];
+
+        Assert.Equal((TypographyKind.Poetry, indent, indent, true), (p.Kind, p.IndentLevel, p.PoetryIndentLevel, p.IsPoetry));
+    }
+
+    [Theory]
+    [InlineData(LoadOptions.None)]
+    [InlineData(LoadOptions.PreserveWhitespace)]
+    public void No_Break_Spaces_Of_The_Source_Stay(LoadOptions options)
+    {
+        var book = Parse("""
+            <usx version="3.0"><book code="GEN" style="id">Test</book><chapter number="1" style="c"/>
+            <para style="p"><verse number="1" style="v"/>one\u00A0two “\u202F‘three’\u202F” four\u00A0 five
+              <char style="w">six</char>\u00A0<verse number="2" style="v"/> seven\u202F<char style="w">eight</char></para></usx>
+            """.Replace("\\u00A0", "\u00A0").Replace("\\u202F", "\u202F"), options);
+
+        Assert.Equal("one\u00A0two “\u202F‘three’\u202F” four\u00A0 five six\u00A0\u00B2\u202Fseven\u202Feight",
+            book.TypographyParagraphs[^1].Text);
+        // The list that older journals are drawn on collapses them, as it always has.
+        Assert.DoesNotContain(book.Paragraphs[^1].Text, c => c is '\u00A0' or '\u202F');
+    }
+
     [Fact] // the loaders keep the source's whitespace, so words and punctuation are spaced as written
     public void Spacing_Follows_The_Source()
     {

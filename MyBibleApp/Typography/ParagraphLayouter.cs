@@ -256,6 +256,8 @@ public static partial class ParagraphLayouter
 
     private static IEnumerable<(int Start, ReferenceSegment Reference)> ReferencesIn(string text)
     {
+        // The reference parser knows only plain spaces. Swapping them in keeps every position.
+        text = text.Replace('\u00A0', ' ').Replace(NarrowNoBreakSpace, ' ');
         var from = 0;
         foreach (var reference in CrossReferenceParser.Parse(text).OfType<ReferenceSegment>())
         {
@@ -301,6 +303,8 @@ public static partial class ParagraphLayouter
             var special = new List<Run>();
             if (paragraph.Kind == TypographyKind.CrossReference)
             {
+                // A reference line has no verse numbers, so an ordinary no-break space does: every font has it.
+                text = text.Replace(NarrowNoBreakSpace, '\u00A0');
                 var linked = new GenericTextRunProperties(typeface, setting.Size, TextDecorations.Underline, brush);
                 special.AddRange(ReferencesIn(text)
                     .Select(x => new Run(x.Start, text.AsMemory(x.Start, x.Reference.Display.Length), linked)));
