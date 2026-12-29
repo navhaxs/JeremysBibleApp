@@ -169,7 +169,13 @@ public partial class BibleReadingView : UserControl
         // from under PanZoomView's last-computed extent right as a zoom-out crossed the
         // threshold where the scrollbar disappears, permanently desyncing the two and leaving
         // the ScrollViewer believing there was nothing left to scroll.
-        var availableWidth = _panZoom.Bounds.Width;
+        // The vertical scrollbar sits beside the viewport, not over it, so its width is reserved
+        // too — always, whether or not it is showing, to keep this width constant across zoom.
+        var scrollBarWidth = this.TryFindResource("ScrollBarThickness", ActualThemeVariant, out var thickness)
+                             && thickness is double t
+            ? t
+            : 0;
+        var availableWidth = _panZoom.Bounds.Width - scrollBarWidth;
         if (availableWidth <= 0) return;
         var hMargin = _booksGrid.Margin.Left + _booksGrid.Margin.Right;
         var newWidth = Math.Max(MinBooksGridWidth, availableWidth - hMargin);
