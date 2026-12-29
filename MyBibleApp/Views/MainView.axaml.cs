@@ -3771,6 +3771,10 @@ public partial class MainView : UserControl
         else
             Application.Current.Resources.Remove("ThemeForegroundBrush");
 
+        Application.Current.Resources["ReadingMutedBrush"] = new SolidColorBrush(theme.MutedColor);
+        Application.Current.Resources["ReadingLightBrush"] = new SolidColorBrush(theme.LightColor);
+        Application.Current.Resources["ReadingRuleBrush"] = new SolidColorBrush(theme.RuleColor);
+
         var navBarColor = theme.BackgroundOverride ?? theme.SwatchColor;
         PlatformHelper.OnNavigationBarColorChanged?.Invoke(navBarColor);
 

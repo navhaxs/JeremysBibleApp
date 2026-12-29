@@ -89,9 +89,9 @@ public class RenderMatrixTests
     }
 
     [Fact]
-    public void Matrix_Covers_Four_Themes_Two_Sizes_And_The_Key_States()
+    public void Matrix_Covers_Five_Themes_Two_Sizes_And_The_Key_States()
     {
-        Assert.Equal(["light-white", "light-sepia", "dark-grey", "dark-black"], AppTheme.All.Select(t => t.Id));
+        Assert.Equal(["light-white", "light-sepia", "light-warm", "dark-grey", "dark-black"], AppTheme.All.Select(t => t.Id));
         Assert.Equal(["desktop", "phone"], RenderMatrix.Sizes.Select(s => s.Name));
         foreach (var required in new[] { "reading", "picker", "menu", "annotation", "journals", "delete-confirm", "signin-progress", "hover", "pressed" })
             Assert.Contains(required, RenderMatrix.States.Select(s => s.Name));
