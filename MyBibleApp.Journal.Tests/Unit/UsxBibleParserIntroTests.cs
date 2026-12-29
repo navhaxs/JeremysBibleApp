@@ -8,7 +8,7 @@ namespace MyBibleApp.Journal.Tests.Unit;
 
 public class UsxBibleParserIntroTests
 {
-    private const string WithIntro = """
+    internal const string WithIntro = """
         <usx version="2.6">
           <book code="JON" style="id">Test</book>
           <para style="rem">Copyright © 2000 by Example Publisher</para>

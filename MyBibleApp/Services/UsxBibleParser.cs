@@ -99,11 +99,12 @@ public sealed class UsxBibleParser
 
         return new BibleBook(code, title, paragraphs, verseCount)
         {
-            IntroLayoutParagraphs = frontMatter.Arrange(paragraphs)
+            IntroLayoutParagraphs = frontMatter.Arrange(paragraphs),
+            TypographyParagraphs = UsxTypographyParagraphs.Build(root)
         };
     }
 
-    private static string CollapseWhitespace(string? input)
+    internal static string CollapseWhitespace(string? input)
     {
         if (string.IsNullOrWhiteSpace(input))
         {
@@ -248,7 +249,7 @@ public sealed class UsxBibleParser
         _ => 0
     };
 
-    private static bool IsNonReadingStyle(string? style)
+    internal static bool IsNonReadingStyle(string? style)
     {
         if (string.IsNullOrWhiteSpace(style))
         {
@@ -262,7 +263,7 @@ public sealed class UsxBibleParser
             || style.StartsWith("imt", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static string ExtractFootnoteText(XElement noteElement)
+    internal static string ExtractFootnoteText(XElement noteElement)
     {
         var ftChunks = noteElement
             .Descendants()
@@ -284,7 +285,7 @@ public sealed class UsxBibleParser
         return value is '\u2070' or '\u00B9' or '\u00B2' or '\u00B3' or '\u2074' or '\u2075' or '\u2076' or '\u2077' or '\u2078' or '\u2079';
     }
 
-    private static string ToSuperscript(string value)
+    internal static string ToSuperscript(string value)
     {
         var builder = new StringBuilder();
         foreach (var character in value)

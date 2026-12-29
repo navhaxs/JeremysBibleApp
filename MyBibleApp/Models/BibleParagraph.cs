@@ -11,6 +11,26 @@ public enum FrontMatterKind
     Copyright
 }
 
+/// <summary>What a paragraph is, which decides how it is set (layout engine v5+).</summary>
+public enum TypographyKind
+{
+    None,
+    Prose,
+    Poetry,
+    Selah,
+    ListItem,
+    SectionHeading,
+    Superscription,
+    BookDivision,
+    AcrosticHeading,
+    CrossReference,
+    BookTitle,
+    IntroHeading,
+    IntroText,
+    IntroBullet,
+    IntroDivider
+}
+
 public sealed record BibleParagraph(string Text, int? ChapterDropCap, int StartChapter, int StartVerse, IReadOnlyList<BibleFootnote> Footnotes)
 {
     public bool HasChapterDropCap => ChapterDropCap.HasValue;
@@ -28,6 +48,14 @@ public sealed record BibleParagraph(string Text, int? ChapterDropCap, int StartC
     public bool HasFootnotes => Footnotes.Count > 0;
 
     public FrontMatterKind FrontMatter { get; init; }
+
+    // Layout v5+ (set by UsxTypographyParagraphs). None in the lists of earlier layouts.
+    public TypographyKind Kind { get; init; }
+
+    // Layout v5+: how deep a poetry or list line is indented, 1 to 3. 0 for every other kind.
+    public int IndentLevel { get; init; }
+
+    public bool StanzaBreakBefore { get; init; }
 
     public bool IsBookTitle => FrontMatter == FrontMatterKind.Title;
 

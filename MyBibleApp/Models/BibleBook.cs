@@ -31,5 +31,8 @@ public sealed class BibleBook
         get => _introLayoutParagraphs ?? Paragraphs;
         init => _introLayoutParagraphs = value;
     }
+
+    /// <summary>The paragraphs for layout engine v5+, each marked with its <see cref="BibleParagraph.Kind"/>.</summary>
+    public IReadOnlyList<BibleParagraph> TypographyParagraphs { get; init; } = [];
 }
 
