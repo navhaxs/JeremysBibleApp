@@ -4061,11 +4061,12 @@ public partial class MainView : UserControl
             : null;
         _touchSettleOrigin = _lastTouchPosition;
 
-        // Capture immediately only in the margin (no tapable content there).
-        // Text body: defer capture to OnMarginTouchMoved once movement is confirmed,
-        // so taps on list items still reach their targets.
+        // Capture immediately only on bare margin.
+        // Text body and buttons (footnote chips sit in the right margin): defer capture to
+        // OnMarginTouchMoved once movement is confirmed, so taps still reach their targets.
         bool inTextBody = pos.X >= textLeft && pos.X <= textRight;
-        if (!inTextBody)
+        bool onButton = (e.Source as Visual)?.FindAncestorOfType<Button>(includeSelf: true) != null;
+        if (!inTextBody && !onButton)
         {
             e.Pointer.Capture(_inkAreaGrid);
             e.Handled = true;

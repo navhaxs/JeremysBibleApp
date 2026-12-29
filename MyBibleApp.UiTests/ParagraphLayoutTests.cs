@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.VisualTree;
 using MyBibleApp.Controls;
@@ -177,6 +178,50 @@ public class ParagraphLayoutTests
         Assert.True(UiTestHelpers.WaitUntil(() => flyout.IsOpen),
             $"tapping a gutter chip should open the footnote flyout. Pointer hit: [{hitChain}]; chip rect {chipRect}");
         Assert.Equal(footnote.Text, ((SelectableTextBlock)((Border)flyout.Content!).Child!).Text);
+    }
+
+    [Theory] // the margin pan must not swallow a finger on a chip
+    [InlineData(null)] // gutter chips
+    [InlineData(2)]    // legacy chips, inside the text column
+    public async Task Touch_On_A_Footnote_Chip_Taps_It_Or_Pans_From_It(int? journalVersion)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            var (window, main) = Open(journalVersion);
+            GoTo(window, main, "John", 15);
+            var withFn = Realized(main).First(x => x.Para.StartChapter == 15 && x.Para.IsBodyText && x.Para.HasFootnotes && !x.Para.HasChapterDropCap);
+            withFn.Item.BringIntoView();
+            UiTestHelpers.Settle();
+            var rail = main.FindByName<ChapterScrollRail>("ReaderScrollRail")!;
+            Assert.True(UiTestHelpers.WaitUntil(() => !rail.IsRevealed, 5000), "scroll rail never faded after the scroll stopped");
+
+            var chip = withFn.Item.Find<Button>(b => b.Classes.Any(c => c.StartsWith("footnote-")))!;
+            var flyout = (Flyout)typeof(MainView).GetField("_footnoteFlyout", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(main)!;
+            var at = chip.CentreIn(window);
+
+            var finger = window.TouchBegin(at);
+            window.TouchEnd(finger, at);
+            Assert.True(UiTestHelpers.WaitUntil(() => flyout.IsOpen), "touch tap on a chip should open the footnote flyout");
+            UiTestHelpers.Settle();
+            window.Screenshot($"footnote-touch-tap-v{journalVersion?.ToString() ?? "current"}");
+            flyout.Hide();
+            UiTestHelpers.Settle();
+
+            // A drag that starts on the chip still scrolls the text and opens nothing.
+            var scroll = main.FindByName<ListBox>("ParagraphList")!.GetVisualDescendants().OfType<ScrollViewer>().First();
+            var offset = scroll.Offset.Y;
+            finger = window.TouchBegin(at);
+            for (var step = 1; step <= 10; step++)
+                window.TouchMove(finger, at - new Vector(0, 10 * step));
+            window.TouchEnd(finger, at - new Vector(0, 100));
+            UiTestHelpers.Settle();
+
+            Assert.True(scroll.Offset.Y > offset + 50, $"drag from a chip should pan the text (offset {offset:F0} -> {scroll.Offset.Y:F0})");
+            Assert.False(flyout.IsOpen, "a drag is not a tap");
+
+            window.Close();
+            await Task.CompletedTask;
+        });
     }
 
     [Theory]
