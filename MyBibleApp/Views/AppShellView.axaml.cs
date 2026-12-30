@@ -90,6 +90,8 @@ public partial class AppShellView : UserControl
     private const double PreferredPaneMinWidth = 300;
     private const double AbsolutePaneMinWidth  = 180;
     private const double SplitterWidth         = 4;
+    // The splitter's touch area reaches this far into each pane; only SplitterWidth is painted.
+    private const double SplitterHitReach      = 12;
     private const double TabBarMinWidth        = 600;
     private const int TabStatePersistDebounceMilliseconds = 300;
     private Border?      _tabBar;
@@ -1553,6 +1555,8 @@ public partial class AppShellView : UserControl
             Grid.SetRow(_secondaryView, 2); Grid.SetColumn(_secondaryView, 0);
 
             _paneSplitter.ResizeDirection = GridResizeDirection.Rows;
+            _paneSplitter.Margin = new Thickness(0, -SplitterHitReach);
+            _paneSplitter.Padding = new Thickness(0, SplitterHitReach);
         }
         else
         {
@@ -1570,6 +1574,8 @@ public partial class AppShellView : UserControl
             Grid.SetRow(_secondaryView, 0); Grid.SetColumn(_secondaryView, 2);
 
             _paneSplitter.ResizeDirection = GridResizeDirection.Columns;
+            _paneSplitter.Margin = new Thickness(-SplitterHitReach, 0);
+            _paneSplitter.Padding = new Thickness(SplitterHitReach, 0);
         }
     }
 
