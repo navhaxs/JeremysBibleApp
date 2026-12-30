@@ -683,7 +683,8 @@ public partial class AppShellView : UserControl
 
         // Loaded before the tabs, so the first chapter can be laid out in the chosen font.
         await _appVM.LoadReadingFontFromStorageAsync();
-        LogStartup("reading font loaded");
+        await _appVM.LoadReadingTextSizeFromStorageAsync();
+        LogStartup("reading font and text size loaded");
 
         var overlay = this.FindControl<Panel>("StartupOverlay");
 
@@ -1108,6 +1109,8 @@ public partial class AppShellView : UserControl
         _journalFlyoutVm.CurrentBookCode = vm.BookCode;
         _journalFlyoutVm.CurrentChapter = vm.SelectedLookupChapter;
         _journalFlyoutVm.ReadingFontLabel = _appVM.SelectedReadingFont.Label;
+        _journalFlyoutVm.ReadingFontSize = _appVM.ReadingFontSize;
+        _journalFlyoutVm.ReadingLineHeight = _appVM.ReadingLineHeight;
         _journalFlyoutVm.HasEphemeralStrokes = _tabEphemeralStrokes[vm].Count > 0;
         _journalFlyoutVm.SetActiveJournal(_tabActiveJournalIds.TryGetValue(vm, out var jid) ? jid : null);
 
@@ -1205,7 +1208,8 @@ public partial class AppShellView : UserControl
             StartVerse = 1,
             EndChapter = vm.SelectedLookupChapter,
             EndVerse = 999,
-            Layout = JournalLayout.ForNewJournal(_appVM.SelectedReadingFont.Label)
+            Layout = JournalLayout.ForNewJournal(_appVM.SelectedReadingFont.Label, _appVM.ReadingFontSize,
+                _appVM.ReadingLineHeight)
         };
         var result = await SharedSyncRuntime.Instance.JournalStore.CreateJournalAsync(request);
         if (!result.IsSuccess) return;

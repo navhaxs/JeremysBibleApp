@@ -53,14 +53,15 @@ public sealed class JournalLayout
     public const int TypographyVersion = 5;
 
     /// <summary>The layout a journal is created with. <paramref name="fontLabel"/> is a <see cref="ReadingFont.Label"/>.</summary>
-    public static JournalLayout ForNewJournal(string fontLabel) => new()
+    public static JournalLayout ForNewJournal(string fontLabel, double fontSize = ReadingTextSize.DefaultSize,
+        double lineHeight = ReadingTextSize.DefaultLineHeight) => new()
     {
         TextColumnWidthDip = 600,
         LeftMarginDip = 80,
         RightMarginDip = 115,
         FontFamily = fontLabel,
-        FontSizeDip = 19,
-        LineHeightDip = 30,
+        FontSizeDip = fontSize,
+        LineHeightDip = lineHeight,
         LayoutEngineVersion = CurrentVersion
     };
 

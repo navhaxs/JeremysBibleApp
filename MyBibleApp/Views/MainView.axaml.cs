@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
@@ -41,6 +42,9 @@ public partial class MainView : UserControl
     private Button? _appMenuButton;
     private StackPanel? _themeSwatchPanel;
     private WrapPanel? _readingFontPanel;
+    private TextBlock? _textSizeValue, _lineSpacingValue;
+    private Button? _textSmallerButton, _textLargerButton, _spacingTighterButton, _spacingLooserButton;
+    private Button? _readingSizeResetButton;
     private ToggleButton? _splitViewToggle;
     private Button? _headerLookupButton;
     private bool _suppressSplitEvent;
@@ -373,7 +377,7 @@ public partial class MainView : UserControl
 
             if (DataContext is MyBibleApp.ViewModels.ScriptureViewModel vm)
             {
-                ApplyReadingFont();
+                ApplyReadingText();
                 _paragraphs = vm.ParagraphsFor(_activeLayoutEngineVersion);
                 _subscribedVm = vm;
                 vm.PropertyChanged += OnVmPropertyChanged;
@@ -417,6 +421,8 @@ public partial class MainView : UserControl
     private DispatcherTimer? _thumbRestTimer;
     private double _thumbRestY;
     private int _readingLineRequest; // drops a positioning that a later one has overtaken
+    private int _reflowRequest;
+    private (int Chapter, int Verse)? _reflowTarget; // where the reflow in progress is returning to
     private DispatcherTimer? _topCacheCatchUpTimer;
 
     private void OnLoaded(object? sender, RoutedEventArgs e)
@@ -439,12 +445,19 @@ public partial class MainView : UserControl
                 (_, e) => ShowFootnote(e.Footnote, e.Anchor));
             // A journal layout may have been set before the list existed.
             ApplyParagraphTemplateForLayout();
-            ApplyReadingFont();
+            ApplyReadingText();
         }
         _annotationToggle = this.FindControl<ToggleButton>("AnnotationToggle");
         _appMenuButton    = this.FindControl<Button>("AppMenuButton");
         _themeSwatchPanel  = this.FindControl<StackPanel>("ThemeSwatchPanel");
         _readingFontPanel = this.FindControl<WrapPanel>("ReadingFontPanel");
+        _textSizeValue = this.FindControl<TextBlock>("TextSizeValue");
+        _lineSpacingValue = this.FindControl<TextBlock>("LineSpacingValue");
+        _textSmallerButton = this.FindControl<Button>("TextSmallerButton");
+        _textLargerButton = this.FindControl<Button>("TextLargerButton");
+        _spacingTighterButton = this.FindControl<Button>("SpacingTighterButton");
+        _spacingLooserButton = this.FindControl<Button>("SpacingLooserButton");
+        _readingSizeResetButton = this.FindControl<Button>("ReadingSizeResetButton");
         _splitViewToggle  = this.FindControl<ToggleButton>("SplitViewToggle");
         _headerLookupButton = this.FindControl<Button>("HeaderLookupButton");
         this.SizeChanged += (_, args) =>
@@ -465,6 +478,7 @@ public partial class MainView : UserControl
                 UpdateTranslationRadioSelection();
                 UpdateThemeSwatchSelection();
                 UpdateReadingFontSelection();
+                UpdateReadingSizeControls();
             };
 
         if (_isSecondaryPane)
@@ -3725,6 +3739,60 @@ public partial class MainView : UserControl
                 : Brushes.Transparent;
     }
 
+    // ── Text size and line spacing buttons ───────────────────────────────────
+
+    private void OnTextSmallerClick(object? sender, RoutedEventArgs e) => StepTextSize(-1);
+    private void OnTextLargerClick(object? sender, RoutedEventArgs e) => StepTextSize(1);
+    private void OnSpacingTighterClick(object? sender, RoutedEventArgs e) => StepLineSpacing(-1);
+    private void OnSpacingLooserClick(object? sender, RoutedEventArgs e) => StepLineSpacing(1);
+
+    private void StepTextSize(int by)
+    {
+        if (DataContext is ScriptureViewModel vm)
+            vm.AppVM.ReadingFontSize = ReadingTextSize.Step(ReadingTextSize.Sizes, vm.AppVM.ReadingFontSize, by);
+    }
+
+    private void StepLineSpacing(int by)
+    {
+        if (DataContext is ScriptureViewModel vm)
+            vm.AppVM.ReadingLineSpacing =
+                ReadingTextSize.Step(ReadingTextSize.Spacings, vm.AppVM.ReadingLineSpacing, by);
+    }
+
+    private void OnReadingSizeResetClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is ScriptureViewModel vm)
+            (vm.AppVM.ReadingFontSize, vm.AppVM.ReadingLineSpacing) = ResetSizeAndSpacing();
+    }
+
+    // What Reset goes back to: the app's defaults, or with a journal open, what that journal is set in.
+    private (double Size, double Spacing) ResetSizeAndSpacing()
+    {
+        if (!_journalActive || _paragraphList == null)
+            return (ReadingTextSize.DefaultSize, ReadingTextSize.DefaultSpacing);
+
+        var size = _paragraphList.GetValue(ScriptureTextBlock.ReadingSizeProperty);
+        var lineHeight = _paragraphList.GetValue(ScriptureTextBlock.ReadingLineHeightProperty);
+        return (ReadingTextSize.Nearest(ReadingTextSize.Sizes, size),
+            ReadingTextSize.Nearest(ReadingTextSize.Spacings, lineHeight / size));
+    }
+
+    // Shows the reader's choice, and greys the buttons that would not change it.
+    private void UpdateReadingSizeControls()
+    {
+        if (DataContext is not ScriptureViewModel vm) return;
+
+        var (size, spacing) = (vm.AppVM.ReadingFontSize, vm.AppVM.ReadingLineSpacing);
+        if (_textSizeValue != null) _textSizeValue.Text = size.ToString(CultureInfo.InvariantCulture);
+        if (_lineSpacingValue != null) _lineSpacingValue.Text = spacing.ToString("0.0#", CultureInfo.InvariantCulture);
+        if (_textSmallerButton != null) _textSmallerButton.IsEnabled = size > ReadingTextSize.Sizes[0];
+        if (_textLargerButton != null) _textLargerButton.IsEnabled = size < ReadingTextSize.Sizes[^1];
+        if (_spacingTighterButton != null) _spacingTighterButton.IsEnabled = spacing > ReadingTextSize.Spacings[0];
+        if (_spacingLooserButton != null) _spacingLooserButton.IsEnabled = spacing < ReadingTextSize.Spacings[^1];
+        if (_readingSizeResetButton != null)
+            _readingSizeResetButton.IsEnabled = (size, spacing) != ResetSizeAndSpacing();
+    }
+
     /// <summary>
     /// Ensures the checked translation RadioButton in the Settings flyout matches
     /// AppVM.ActiveTranslationId. Avalonia has no built-in "checked-by-value" radio binding, so
@@ -3922,25 +3990,47 @@ public partial class MainView : UserControl
         if (e.PropertyName == nameof(AppViewModel.SelectedReadingFont))
         {
             UpdateReadingFontSelection();
-            OnReadingFontChanged();
+            OnReadingTextChanged();
+        }
+        if (e.PropertyName is nameof(AppViewModel.ReadingFontSize) or nameof(AppViewModel.ReadingLineSpacing))
+        {
+            UpdateReadingSizeControls();
+            OnReadingTextChanged();
         }
     }
 
-    // The reader's own choice of font. A journal keeps the font it was drawn in.
-    private void ApplyReadingFont()
-    {
-        if (_paragraphList != null && !_journalActive && DataContext is ScriptureViewModel vm)
-            _paragraphList.FontFamily = vm.AppVM.SelectedReadingFont.Family;
-    }
-
-    private void OnReadingFontChanged()
+    // The reader's own choice of font, size and spacing. A journal keeps those it was drawn in.
+    private void ApplyReadingText()
     {
         if (_paragraphList == null || _journalActive || DataContext is not ScriptureViewModel vm) return;
 
-        var (chapter, verse) = (vm.SelectedLookupChapter, vm.SelectedLookupVerse);
+        _paragraphList.FontFamily = vm.AppVM.SelectedReadingFont.Family;
+        SetReadingSize(vm.AppVM.ReadingFontSize, vm.AppVM.ReadingLineHeight);
+    }
+
+    // Read by the v5 paragraphs only: the older templates set their own sizes.
+    private void SetReadingSize(double size, double lineHeight)
+    {
+        _paragraphList!.SetValue(ScriptureTextBlock.ReadingSizeProperty, size);
+        _paragraphList.SetValue(ScriptureTextBlock.ReadingLineHeightProperty, lineHeight);
+    }
+
+    private void OnReadingTextChanged()
+    {
+        if (_paragraphList == null || _journalActive || DataContext is not ScriptureViewModel vm) return;
+
+        // A change that comes before the last one has scrolled back returns to the same verse.
+        var (chapter, verse) = _reflowTarget ?? (vm.SelectedLookupChapter, vm.SelectedLookupVerse);
         var shapeBefore = TextShape();
-        ApplyReadingFont();
-        ShowParagraphsForLayout(chapter, verse, keepPosition: true, reflowed: TextShape() != shapeBefore);
+
+        // Laying the new text out scrolls the list: the header must not follow it off the verse being kept.
+        var wasSuppressed = _suppressReaderProgressSync;
+        _suppressReaderProgressSync = true;
+        ApplyReadingText();
+        var reflowed = TextShape() != shapeBefore;
+        _suppressReaderProgressSync = wasSuppressed;
+
+        ShowParagraphsForLayout(chapter, verse, keepPosition: true, reflowed);
     }
 
     // RefreshTranslationsAsync rebuilds InstalledTranslations with brand-new TranslationListItem
@@ -4533,10 +4623,12 @@ public partial class MainView : UserControl
         }
 
         // Finger moving up (or left) scrolls the content down (or right): offset increasing.
-        StartFling(-fingerVelocity, horizontal);
+        StartFlingOnAxis(-fingerVelocity, horizontal);
     }
 
-    private void StartFling(double velocity, bool horizontal = false)
+    private void StartFling(double velocity) => StartFlingOnAxis(velocity, horizontal: false);
+
+    private void StartFlingOnAxis(double velocity, bool horizontal)
     {
         var fling = Fling.Create(velocity, FlingSettings);
         if (ScrollTrace.Enabled)
@@ -4810,7 +4902,7 @@ public partial class MainView : UserControl
                 : HorizontalAlignment.Stretch;
             _paragraphList.Margin = new Thickness(0);
             _paragraphList.FontSize = 19;
-            ApplyReadingFont();
+            ApplyReadingText();
             if (_inkAreaGrid != null) { _inkAreaGrid.MinWidth = 0; _inkAreaGrid.Width = double.NaN; }
             _hScrollLocked = false;
             UpdateHScrollLockButton();
@@ -4872,6 +4964,8 @@ public partial class MainView : UserControl
 
             if (layout.FontSizeDip > 0)
                 _paragraphList.FontSize = layout.FontSizeDip;
+            SetReadingSize(layout.FontSizeDip > 0 ? layout.FontSizeDip : ReadingTextSize.DefaultSize,
+                layout.LineHeightDip > 0 ? layout.LineHeightDip : ReadingTextSize.DefaultLineHeight);
 
             if (_activeLayoutEngineVersion >= JournalLayout.TypographyVersion)
                 _paragraphList.FontFamily = ReadingFont.FromJournal(layout.FontFamily);
@@ -4894,12 +4988,15 @@ public partial class MainView : UserControl
     }
 
     // What decides where lines fall: the laid-out column width (not the settings, which can change without
-    // effect), the font and the paragraph shapes. Templates set their own font sizes.
-    private (double? Width, Thickness? Padding, double? Gutter, FontFamily? Font, string Template, bool CompactPoetry) TextShape()
+    // effect), the font and its size, and the paragraph shapes. The older templates set their own font sizes.
+    private (double? Width, Thickness? Padding, double? Gutter, FontFamily? Font, double? Size, double? LineHeight,
+        string Template, bool CompactPoetry) TextShape()
     {
         _paragraphList?.UpdateLayout();
         return (_paragraphList?.Bounds.Width, _paragraphList?.Padding, Resources["ParagraphGutterWidthDip"] as double?,
-            _paragraphList?.FontFamily, _paragraphTemplate, _activeLayoutEngineVersion >= 2);
+            _paragraphList?.FontFamily, _paragraphList?.GetValue(ScriptureTextBlock.ReadingSizeProperty),
+            _paragraphList?.GetValue(ScriptureTextBlock.ReadingLineHeightProperty), _paragraphTemplate,
+            _activeLayoutEngineVersion >= 2);
     }
 
     // After a layout change: show that layout's paragraph list (a book with an introduction has a different one from
@@ -4913,7 +5010,14 @@ public partial class MainView : UserControl
         var swap = !ReferenceEquals(paragraphs, _paragraphs);
         if (!swap && !(keepPosition && reflowed)) return;
 
-        if (keepPosition) _suppressReaderProgressSync = true;
+        // The size and spacing buttons invite quick taps: only the last reflow lets the header follow scrolling again.
+        var request = keepPosition ? ++_reflowRequest : _reflowRequest;
+        if (keepPosition)
+        {
+            _suppressReaderProgressSync = true;
+            _reflowTarget = (chapter, verse);
+        }
+
         try
         {
             if (swap)
@@ -4928,7 +5032,11 @@ public partial class MainView : UserControl
         }
         finally
         {
-            if (keepPosition) _suppressReaderProgressSync = false;
+            if (keepPosition && request == _reflowRequest)
+            {
+                _suppressReaderProgressSync = false;
+                _reflowTarget = null;
+            }
         }
     }
 

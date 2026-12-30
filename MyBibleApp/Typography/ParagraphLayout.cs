@@ -6,8 +6,11 @@ using MyBibleApp.Services;
 
 namespace MyBibleApp.Typography;
 
-/// <summary>The font and colours a paragraph is set in. Sizes are fixed by <see cref="ParagraphLayouter"/>.</summary>
-public sealed record ReadingTextStyle(FontFamily Font, IBrush Text, IBrush Muted, IBrush Light, IBrush Rule);
+/// <summary>The font, colours and size a paragraph is set in.</summary>
+/// <param name="Size">Size of body text. Headings, indents and gaps follow it.</param>
+/// <param name="LineHeight">Height of a line of body text. Other line heights follow it.</param>
+public sealed record ReadingTextStyle(FontFamily Font, IBrush Text, IBrush Muted, IBrush Light, IBrush Rule,
+    double Size = ParagraphLayouter.BodySize, double LineHeight = ParagraphLayouter.LineHeight);
 
 /// <summary>
 /// A line of text and where to draw it, relative to the text column. The origin can be a little above the line's slot
