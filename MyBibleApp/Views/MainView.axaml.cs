@@ -263,6 +263,8 @@ public partial class MainView : UserControl
     private PanAxis _touchPanAxis;
     // Release-velocity estimation and the fling it launches. See FlingPhysics / TouchVelocityTracker.
     private readonly TouchVelocityTracker _touchVelocity = new();
+    private readonly TouchVelocityTracker _touchVelocityX = new();   // same samples, horizontal axis
+    private bool _flingHorizontal;   // the motion in _fling scrolls ContentHScrollContainer instead of the text
     // Whether this gesture's samples use the OS event timestamps (accurate) or the wall clock (fallback when the
     // platform's timestamps are missing or on an unrelated clock). Decided once at press, never mixed mid-gesture.
     private bool _touchUseEventTime;
@@ -1764,7 +1766,9 @@ public partial class MainView : UserControl
         _isPressedOnTrack = true;
         _dragStartY = point.Y;
         // Grabbed by the thumb, it moves with the pointer; pressed on the track, it comes to the pointer.
-        _railGrabOffset = point.Y >= thumb.Top && point.Y <= thumb.Bottom ? point.Y - thumb.Center.Y : 0;
+        // The thumb's touch area is taller than the thumb, so a press in that margin still grabs it without a jump.
+        var grabHalf = Math.Max(thumb.Height, ChapterScrollRail.TouchTargetSize) / 2;
+        _railGrabOffset = Math.Abs(point.Y - thumb.Center.Y) <= grabHalf && _scrollRail.HitTestThumb(point) ? point.Y - thumb.Center.Y : 0;
     }
 
     private void OnProgressTrackPointerPressed(object? sender, PointerPressedEventArgs e)
@@ -4154,6 +4158,7 @@ public partial class MainView : UserControl
                 BeginRailPress(railPt);
                 ShowScrollRail();
                 _touchVelocity.Reset();
+                _touchVelocityX.Reset();
                 e.Pointer.Capture(_inkAreaGrid);
                 // The floating chapter bar paints over the rail's foot.
                 var barTop = this.FindControl<Control>("FloatingToolbar")?.TranslatePoint(default, _scrollRail)?.Y;
@@ -4330,6 +4335,7 @@ public partial class MainView : UserControl
             _lastTouchPosition = currentPos;
             _panStartPosition = currentPos;
             _touchVelocity.Reset();
+            _touchVelocityX.Reset();
             e.Handled = true;
             return;
         }
@@ -4373,7 +4379,7 @@ public partial class MainView : UserControl
             _paragraphScrollViewer.Offset = new Vector(_paragraphScrollViewer.Offset.X, newY);
         }
 
-        RecordVelocitySamples(e, currentPos.Y);
+        RecordVelocitySamples(e, currentPos);
 
         _lastTouchPosition = currentPos;
         e.Handled = true;
@@ -4435,6 +4441,9 @@ public partial class MainView : UserControl
         // Only consume if we actually scrolled; a tap with no movement must reach the list item.
         if (_touchPanAxis != PanAxis.Undecided)
             e.Handled = true;
+        else if (!PlatformHelper.IsDesktop)
+            // A tap anywhere on the canvas (margins, gaps between paragraphs) reveals the rail, like a tap on text.
+            ShowScrollRail();
 
         StartFlingFromRelease(e);
 
@@ -4468,14 +4477,17 @@ public partial class MainView : UserControl
         // for the whole gesture (never mix the two within one gesture).
         _touchUseEventTime = e.Timestamp != 0 && Math.Abs((long)e.Timestamp - Environment.TickCount64) < 5000;
         _touchVelocity.Reset();
+        _touchVelocityX.Reset();
         _lastVelocitySampleMs = PointerTimeMs(e);
-        _touchVelocity.Add(_lastVelocitySampleMs, GetStablePanPosition(e).Y);
+        var start = GetStablePanPosition(e);
+        _touchVelocity.Add(_lastVelocitySampleMs, start.Y);
+        _touchVelocityX.Add(_lastVelocitySampleMs, start.X);
     }
 
     private long PointerTimeMs(PointerEventArgs e) =>
         _touchUseEventTime ? (long)e.Timestamp : Environment.TickCount64;
 
-    private void RecordVelocitySamples(PointerEventArgs e, double currentY)
+    private void RecordVelocitySamples(PointerEventArgs e, Point currentPos)
     {
         var nowMs = PointerTimeMs(e);
 
@@ -4491,35 +4503,40 @@ public partial class MainView : UserControl
             {
                 var t = _lastVelocitySampleMs + (nowMs - _lastVelocitySampleMs) * (i + 1) / n;
                 _touchVelocity.Add(t, points[i].Position.Y);
+                _touchVelocityX.Add(t, points[i].Position.X);
             }
         }
 
-        _touchVelocity.Add(nowMs, currentY);
+        _touchVelocity.Add(nowMs, currentPos.Y);
+        _touchVelocityX.Add(nowMs, currentPos.X);
         _lastVelocitySampleMs = nowMs;
     }
 
     private void StartFlingFromRelease(PointerEventArgs e)
     {
-        // Only a vertical pan flings vertically: a horizontal pan always has some incidental vertical wobble.
-        if (_touchPanAxis != PanAxis.Vertical)
+        // Each axis flings only for a pan locked to it: the other axis always has some incidental wobble.
+        var horizontal = _touchPanAxis == PanAxis.Horizontal;
+        var tracker = horizontal ? _touchVelocityX : _touchVelocity;
+        if (_touchPanAxis is not (PanAxis.Vertical or PanAxis.Horizontal))
         {
             _touchVelocity.Reset();
+            _touchVelocityX.Reset();
             return;
         }
 
-        if (!_touchVelocity.TryGetVelocity(PointerTimeMs(e), out var fingerVelocity))
+        if (!tracker.TryGetVelocity(PointerTimeMs(e), out var fingerVelocity))
         {
-            if (ScrollTrace.Enabled) Trace($"fling-none id={e.Pointer.Id} ({_touchVelocity.Count} samples, finger stopped or too few)");
+            if (ScrollTrace.Enabled) Trace($"fling-none id={e.Pointer.Id} ({tracker.Count} samples, finger stopped or too few)");
             if (EnableScrollDebugLogging)
-                Console.WriteLine($"[{ScrollLogTag}] fling: no launch ({_touchVelocity.Count} samples, finger stopped or too few)");
+                Console.WriteLine($"[{ScrollLogTag}] fling: no launch ({tracker.Count} samples, finger stopped or too few)");
             return;
         }
 
-        // Finger moving up the screen scrolls the content down (offset increasing).
-        StartFling(-fingerVelocity);
+        // Finger moving up (or left) scrolls the content down (or right): offset increasing.
+        StartFling(-fingerVelocity, horizontal);
     }
 
-    private void StartFling(double velocity)
+    private void StartFling(double velocity, bool horizontal = false)
     {
         var fling = Fling.Create(velocity, FlingSettings);
         if (ScrollTrace.Enabled)
@@ -4538,13 +4555,15 @@ public partial class MainView : UserControl
             Console.WriteLine($"[{ScrollLogTag}] fling START release={velocity:F0}dip/s launch={fling.Velocity:F0}dip/s " +
                 $"distance={fling.TotalDistance:F0}dip duration={fling.Duration * 1000:F0}ms");
 
-        StartMotion(fling);
+        StartMotion(fling, horizontal);
     }
 
-    private void StartMotion(IScrollMotion motion)
+    private void StartMotion(IScrollMotion motion, bool horizontal = false)
     {
         _fling = motion;
-        _traceFlingSign = Math.Sign(motion is Fling f ? f.Velocity : 0);   // key glides are not traced as reversals
+        _flingHorizontal = horizontal;
+        // Key glides and sideways flings are not traced as (vertical) reversals.
+        _traceFlingSign = horizontal ? 0 : Math.Sign(motion is Fling f ? f.Velocity : 0);
         _flingFrameCount = 0;
         _flingLastTimestamp = Stopwatch.GetTimestamp();
         QueueFlingFrame();
@@ -4570,7 +4589,7 @@ public partial class MainView : UserControl
     {
         _flingFrameQueued = false;
         if (_fling is not { } fling) return;
-        if (_paragraphScrollViewer == null)
+        if (_paragraphScrollViewer == null || (_flingHorizontal && _contentHScrollContainer == null))
         {
             StopFling();
             return;
@@ -4590,6 +4609,22 @@ public partial class MainView : UserControl
         }
 
         var delta = fling.Advance(Math.Min(realDtMs, FlingMaxStepMs) / 1000.0);
+
+        if (_flingHorizontal)
+        {
+            var hsv = _contentHScrollContainer!;
+            var maxX = Math.Max(0, hsv.Extent.Width - hsv.Viewport.Width);
+            var newX = Math.Clamp(hsv.Offset.X + delta, 0, maxX);
+            hsv.Offset = new Vector(newX, hsv.Offset.Y);
+            if (fling.IsFinished || (delta < 0 && newX <= 0) || (delta > 0 && newX >= maxX))
+            {
+                StopFling(fling.IsFinished ? "finished" : "bound-hit");
+                return;
+            }
+            QueueFlingFrame();
+            return;
+        }
+
         var maxY = Math.Max(0, _paragraphScrollViewer.Extent.Height - _paragraphScrollViewer.Viewport.Height);
         var newOffset = Math.Clamp(_paragraphScrollViewer.Offset.Y + delta, 0, maxY);
         var offsetBeforeFrame = _paragraphScrollViewer.Offset.Y;
@@ -4620,6 +4655,11 @@ public partial class MainView : UserControl
         if (ScrollTrace.Enabled)
             Trace($"fling-stop reason={reason} y={_paragraphScrollViewer?.Offset.Y:F1} deferredWork={(_deferredWindowWorkDuringCoast ? "Y" : "n")}");
         _fling = null;   // a still-pending frame callback sees this and does nothing
+
+        // Persist the sideways position once, not per frame (it writes a file).
+        if (_flingHorizontal && _contentHScrollContainer != null)
+            CaptureAndPersistPan(_contentHScrollContainer.Offset.X);
+        _flingHorizontal = false;
 
         // Run any window work that was skipped while the coast was in flight. Posted rather
         // than called inline so it lands after the coast's final layout settles, and so this
