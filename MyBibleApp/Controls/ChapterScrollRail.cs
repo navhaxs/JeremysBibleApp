@@ -42,6 +42,10 @@ public sealed class ChapterScrollRail : Control, ICustomHitTest
     // The plain thumb is too thin to grab with a finger, so it takes input over this much of the edge.
     private const double PlainThumbHitWidth = 24;
 
+    // Hit area beyond the painted thumb (48dip is the usual minimum touch target).
+    public const double TouchTargetSize = 48;
+    private const double ThumbHitSlopX = 12;
+
     public static readonly StyledProperty<double> ThumbFractionProperty =
         AvaloniaProperty.Register<ChapterScrollRail, double>(nameof(ThumbFraction));
 
@@ -233,13 +237,21 @@ public sealed class ChapterScrollRail : Control, ICustomHitTest
         return (TrackTakesInput && onTrack) || (IsRevealed && ThumbHitRect.Contains(point));
     }
 
+    /// <summary>True when <paramref name="point"/> is within the thumb's (enlarged) touch area.</summary>
+    public bool HitTestThumb(Point point) => ThumbHitRect.Contains(point);
+
     private Rect ThumbHitRect
     {
         get
         {
             var thumb = ThumbRect;
-            if (!IsPlain || thumb.Height <= 0) return thumb;
-            return new Rect(Bounds.Width - PlainThumbHitWidth, thumb.Top, PlainThumbHitWidth, thumb.Height);
+            if (thumb.Height <= 0) return thumb;
+            // Touch-friendly: at least TouchTargetSize tall, centred on the thumb, and reaching the screen edge.
+            var height = Math.Max(thumb.Height, TouchTargetSize);
+            var left = IsPlain
+                ? Bounds.Width - PlainThumbHitWidth
+                : thumb.Left - ThumbHitSlopX;
+            return new Rect(left, thumb.Center.Y - height / 2, Bounds.Width - left, height);
         }
     }
 
